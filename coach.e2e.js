@@ -60,6 +60,7 @@ const MATE = [60, 140, 230]; // your team's blue ring
 const SCREENS = { j1: withIcons([['Garen', 30, 95, MATE]]), j2: withIcons([['Garen', 45, 110, MATE]]), j3: withIcons([['Garen', 60, 125, MATE]]), jNear: withIcons([['Garen', 100, 160, MATE]]), // your jungler walking down to you in bot, then by you
   none: Buffer.from(corner.buffer), bot: withFoe([200, 205]), top: withFoe([60, 100]), red: withFoe([148, 198]), // x + y past the minimap's width: the bottom side; your red buff
   zedMid: withIcons([['Zed', 172, 109]]), leeMid: withIcons([['LeeSin', 172, 109]]), leeJungle: withIcons([['LeeSin', 130, 215]]), // Zed in the middle lane on their side, Lee Sin in your jungle
+  zedHalf: withIcons([['Zed', 200, 150], ['Garen', 214, 150, MATE]]), // What's new 258: Zed half under a teammate's icon, 34 from his picture: no sure match
   g1: withIcons([['LeeSin', 165, 168]]), g2: withIcons([['LeeSin', 150, 168]]), g3: withIcons([['LeeSin', 135, 168]]), // Lee Sin coming toward you (ME)
   p1: withIcons([['LeeSin', 150, 140]]), p2: withIcons([['LeeSin', 150, 155]]), p3: withIcons([['LeeSin', 150, 170]]), // Lee Sin walking past you, closer but not at you
   // What's new 182: Lee Sin and Zed (their mid) coming at you together; Lee Sin walking toward the top lane, where a
@@ -344,6 +345,13 @@ const game = (over = {}) => ({
       assert(Math.abs(g.x * 2560 - (sq.x + 172)) < 2 && Math.abs(g.y * 1436 - (sq.y + 109)) < 2 && Math.abs(g.d * 1436 - 2 * 0.0432 * sq.s) < 0.5 && g.s >= 9 && g.s <= 12, `his faded face where he was, the seconds since: ${JSON.stringify(g)} ${JSON.stringify(sq)}`);
       assert.deepStrictEqual(await page.evaluate(() => lpcClient.lastOverlay.callPics), ['f:https://ddragon.leagueoflegends.com/cdn/1.1/img/champion/Zed.png', 's:missing', 'w:missing mid'], 'his face, a missing sign, missing mid');
       await overlayShot(browser, 'missing-laner', await page.evaluate(() => lpcClient.lastOverlay), 'none');
+      // What's new 258: Zed shows up elsewhere half under a teammate's icon, too covered to be sure it's him: his faded
+      // face goes all the same, and stays off once he's gone again, till he's seen for sure
+      await page.evaluate(() => { window.screenNow = 'zedHalf'; });
+      await wait(page, () => !(lpcClient.lastOverlay.ghosts || []).some((g) => /Zed\.png$/.test(g.pic)), null, 'Zed’s faded face gone while he shows half hidden');
+      await page.evaluate(() => { window.screenNow = 'none'; });
+      await page.waitForTimeout(3000);
+      assert(!(await ghosts()).some((g) => /Zed\.png$/.test(g.pic)), 'not back at his old spot once he’s gone again');
       await page.evaluate(() => { window.screenNow = 'leeJungle'; });
       await wait(page, () => /^Lee Sin (at|in) your /.test(lpcClient.lastOverlay.call), null, 'Lee Sin in your jungle, by its spot');
       const invade = await page.evaluate(() => lpcClient.lastOverlay.call);
@@ -360,7 +368,7 @@ const game = (over = {}) => ({
       await page.evaluate(() => lpcClient.emit('league', { inGame: false }));
       await wait(page, () => !lpc.me().minimap && !lpcClient.lastOverlay.ghosts, null, 'the screen let go after the game');
       await c.close();
-      console.log(`callouts: Zed missing from mid 10 s after leaving the minimap with his faded face where he was, “${invade}”, then heading your way, all as pictures and read out loud`);
+      console.log(`callouts: Zed missing from mid 10 s after leaving the minimap with his faded face where he was (off when he showed half hidden elsewhere), “${invade}”, then heading your way, all as pictures and read out loud`);
     }
 
     // ---- What's new 237, the gank clock: Lee Sin (their jungler) seen in mid on their side, 5,442 units round the walls

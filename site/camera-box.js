@@ -353,5 +353,5 @@ globalThis.CameraBox = (() => {
     return () => { on = false; };
   }
 
-  return { Tracker, Follower, RING, PICK_LOOK, VOTE, findIcons, iconLook, picLook, lookDiff, iconDiff, iconLike, whiteMask, longestRuns, placeBox, findMinimap, locateMinimap, minimapPixels, findVote, seeVote, watch };
+  return { Tracker, Follower, RING, PICK_LOOK, PACE, VOTE, findIcons, iconLook, picLook, lookDiff, iconDiff, iconLike, whiteMask, longestRuns, placeBox, findMinimap, locateMinimap, minimapPixels, findVote, seeVote, watch };
 })();

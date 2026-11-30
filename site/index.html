@@ -8019,9 +8019,16 @@ dialog.wizard { transform: scale(var(--from)); }
     const n = s.sq.s, pairs = [], got = new Map(), used = new Set(), icons = CameraBox.findIcons(s.px, n, true);
     for (const i of icons) {
       const look = CameraBox.iconLook(s.px, n, i.x, i.y);
-      for (const f of F.list) if (f.look) { const d = CameraBox.lookDiff(look, f.look); if (d < CameraBox.PICK_LOOK) pairs.push([d, f, i]); }
+      for (const f of F.list) if (f.look) { const d = CameraBox.lookDiff(look, f.look); if (d < 40) pairs.push([d, f, i]); }
     }
-    for (const [, f, i] of pairs.sort((a, b) => a[0] - b[0])) if (!got.has(f) && !used.has(i)) { got.set(f, i); used.add(i); }
+    for (const [d, f, i] of pairs.sort((a, b) => a[0] - b[0])) if (d < CameraBox.PICK_LOOK && !got.has(f) && !used.has(i)) { got.set(f, i); used.add(i); }
+    // likely them but not sure, so their faded face goes till they're seen for sure (What's new 258): a match not yet
+    // twice in a row, or a red ring left over that looks most like them of those not matched (under 40: half under a
+    // teammate's icon, under a ping) where they could have walked since. 932 right of the 936 that could be checked on
+    // Rayan's 26-minute game. Only off, never moved: a ping can look like anyone.
+    const near = new Set(got.keys()), took = new Set(used);
+    for (const [, f, i] of pairs) if (!near.has(f) && !took.has(i) && !f.dead && (!f.at || Math.hypot(i.x / n - f.at.x, i.y / n - f.at.y) <= (CameraBox.PACE * (now - f.seen)) / 1000 + 2 * CameraBox.RING)) { near.add(f); took.add(i); }
+    for (const f of near) f.ghostOff = true; // back on below once seen twice in a row
     for (const i of icons) if (!used.has(i)) for (const f of F.list) if (f.at && Math.hypot(i.x / n - f.at.x, i.y / n - f.at.y) < 1.5 * CameraBox.RING) f.ghostOff = true; // an icon under their faded face: gone, so the next frame reads it clean
     const jg = (F.jg = theirJungler() || F.jg || ''), you = fresh(me) && !mine.dead ? me : null; // kept for the game: a sold jungle pet doesn't make them a laner
     // ganks from anyone but your lane opponents (What's new 182): their jungler, and by League's positions anyone not in
@@ -8146,7 +8153,8 @@ dialog.wizard { transform: scale(var(--from)); }
   // Faded faces (What's new 181): each enemy you lost sight of stays on League's minimap where you last saw them, with
   // the seconds since, till seen again, dead, or 45 s on. The overlay is in your shared screen, so the reader sees them
   // too: they're grey, a third see-through with a grey ring, never red (an enemy back on that spot still shows a red
-  // ring through one), and one goes as soon as an icon the reader can't match shows under it (ghostOff, seeFoes).
+  // ring through one), and one goes as soon as an icon the reader can't match shows under it, or a red ring that's
+  // likely them shows anywhere (ghostOff, seeFoes).
   // For the overlay: [{ pic, x, y (its centre, 0-1 of the screen), d (across, 0-1 of the screen's height), s (seconds) }]
   function ghostRows() {
     const F = share && share.foes, sq = share && share.sq, now = performance.now();
@@ -22987,6 +22995,10 @@ dialog.wizard { transform: scale(var(--from)); }
   // ---- what's new in each update: once after it comes out (for those who had the app before), and from Settings or
   // the version in the status bar any time
   const NEWS = [
+    [258, 'November 30: faded faces go when the enemy shows up', [
+      'An enemy’s faded face could stay on your minimap while they were plainly on it somewhere else. Premade only counted a red icon as theirs on a sure match two frames in a row, and an icon half under a teammate’s, under a ping or there for a moment often isn’t one.',
+      'Now a red icon that’s likely them takes their faded face off until Premade is sure where they are again. On one of your recorded games, faces stayed up over an enemy who was on the minimap for 12 seconds in all; now 3. The callouts still wait for a sure match.',
+    ]],
     [257, 'November 30: auto enemy Flash names the enemy more often', [
       'Your marks showed it spotted enemy Flashes well but could seldom tell whose. It now also looks at where the light was on your screen and which enemy icon was there on the minimap, so more Flashes start their timer by themselves instead of asking.',
     ]],
@@ -24492,7 +24504,7 @@ dialog.wizard { transform: scale(var(--from)); }
       ['Callouts', 'Faces and signs with 1 to 3 words at the top of the screen, read from your own minimap, up to 3 at once with the newest on top: “Vi at your red” when their jungler shows up after 10 seconds out of sight, named by the lane they’re in (top, mid, bot), else the nearest camp, pit or scuttle (your red, their raptors, Dragon, Baron), else the area (top river, their bot jungle); “Lee Sin heading your way” when your minimap shows them walking straight at you; “Zed missing from mid” when a laner has been out of sight for 10 seconds; and “Vi and Zed at your blue” for an invade. They can be read out loud too, in the voice you pick.',
         'Off until you turn them on: Settings, Callouts: Minimap callouts turns on all of them, or tick each under it. Read them out loud and Voice are under Sound; Try it plays one.', '#optJgCall, #optGankCall, #optMissCall, #optInvadeCall, #optSpeakCalls, #optCallVoice', 'app'],
       ['Callouts that check themselves', 'The game report’s Their jungler checks each jungler callout against Riot’s copy of the game: how many matched, an orange ring on the map for each that didn’t, and why. Spots that keep missing wait 2 seconds longer before their call, by themselves.', 'Laning tab of a game report, after a game with jungler callouts on.', '#optJgCall', 'app'],
-      ['Faded faces', 'Each enemy you lose sight of stays on League’s minimap as a faded grey face where you last saw them, with the seconds since, until you see them again, they die, or 45 seconds pass.',
+      ['Faded faces', 'Each enemy you lose sight of stays on League’s minimap as a faded grey face where you last saw them, with the seconds since, until you see them again (a red icon that’s likely them counts, even half under another icon), they die, or 45 seconds pass.',
         'Off until you turn it on: Settings, Callouts, under Minimap callouts.', '#optMissList', 'app'],
       ['Gank clock', 'When their jungler drops off your minimap, a small box by League’s minimap says “Safe 12 s”: the soonest they could walk to you round the walls, at their move speed with boots and items, a second sooner while their Flash is up on the enemy spell strip. It counts down, turns red under 5 seconds, says “Could be here” at 0 and then goes until you see them again. Before you first see them it counts from their fountain at 0:00. With Faded faces on, their faded face gets a grey outline of everywhere they could have walked since, up to 20 seconds. Walls only, so it’s on the careful side.',
         'Off until you turn it on: Settings, Callouts, under Faded faces. Move it moves and sizes the box.', '#optGankClock', 'app'],
