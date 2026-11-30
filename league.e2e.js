@@ -1087,7 +1087,7 @@ const leagueData = (over = {}) => ({
     assert(await pc.locator('#tdBtn, #mxBox').count() === 0, 'no Try a draft button, no Matchup explorer');
     assert.deepStrictEqual(await texts(pc, '#tdUs .slot[data-on] .tctext small'), ['Middle'], 'your usual role picked');
     const boardFaces = (team) => pc.$$eval(`${team} .slot`, (l) => l.map((s) => [...s.querySelectorAll('.face')].map((f) => `${f.querySelector('img').alt} ${f.textContent}`).join(', ')));
-    assert.deepStrictEqual(await boardFaces('#tdUs'), ['Garen Great, Lee Sin Risky, Darius Risky', 'Vi Risky', 'Ahri Great, Lux Great, Zed Good', '', 'Lux Great, Sona Good'], 'each of your roles: its best (up to 3) as faces, none off-role (no Zed at the bottom)');
+    assert.deepStrictEqual(await boardFaces('#tdUs'), ['Garen Good, Lee Sin Risky, Darius Risky', 'Vi Risky', 'Ahri Great, Lux Good, Zed OK', '', 'Sona OK, Lux OK'], 'each of your roles: its best (up to 3) as faces, none off-role (no Zed at the bottom); at support, Lux’s games in the middle don’t count (What’s new 254)');
     assert.deepStrictEqual(await boardFaces('#tdThem'), ['Garen OK, Lee Sin OK, Darius OK', 'Vi OK', 'Vi OK, Ahri OK, Lux OK', '', 'Lux OK'], 'and theirs, from their side: all OK, as their few high elo games count little (What’s new 253)');
     const tryPick = async (slot, name) => {
       await pc.click(`${slot} .tcard`);
@@ -1599,7 +1599,7 @@ const leagueData = (over = {}) => ({
     const dRole = () => pc.textContent('#dRoles [aria-selected="true"]');
     await wait(pc, () => /With Garen/.test((document.querySelector('#dGrid .dchamp:has(img[alt="Lux"])') || {}).title), null, 'the draft, with the pairs');
     // What's new 189: Balanced counts your own games (Ahri's your best) and your games with Friend, your duo, too
-    assert.deepStrictEqual(await dGrid(), ['Ahri +12.8', 'Lux +9.6', 'Zed +2.1 (off)', 'Vi −4.6']);
+    assert.deepStrictEqual(await dGrid(), ['Ahri +9.1', 'Lux +7.4', 'Zed +1.1 (off)', 'Vi −4.6']);
     assert.strictEqual(await pc.getAttribute('#dGrid .dchamp:has(img[alt="Lux"])', 'title'), 'Lux\nHigh elo middle: 58% won in 12 games\nAgainst Zed in lane: won 5 of 6 (+0.8)\nWith Garen: won 15 of 20 (+0.2)\nYou: won 3 of 5\nWith Friend: won 3 of 5');
     assert.strictEqual(await dRole(), 'Middle');
     assert.deepStrictEqual(await slots('dUs'), ['Garen +0.2 (hovering)', '?', '? (you)', '?', 'Thresh +0.0 (hovering)']);
@@ -1611,7 +1611,7 @@ const leagueData = (over = {}) => ({
     await pc.click('#dRoles [data-role="TOP"]');
     await wait(pc, () => /Lee Sin/.test(document.getElementById('dGrid').textContent + [...document.querySelectorAll('#dGrid img')].map((i) => i.alt).join()) && document.querySelector('#dGrid img').alt === 'Garen', null, 'the draft for top');
     assert.strictEqual(await dRole(), 'Top');
-    assert.deepStrictEqual(await dGrid(), ['Garen +6.2', 'Lee Sin −4.9', 'Darius −5.1 (off)']);
+    assert.deepStrictEqual(await dGrid(), ['Garen +4.7', 'Lee Sin −4.9', 'Darius −5.1 (off)']);
     assert.match(await pc.getAttribute('#dGrid .dchamp:nth-child(2)', 'title'), /\nAgainst Zed: won 8 of 12 \(\+0\.1\)$/);
     await pc.click('#dModes [data-mode="meta"]');
     await wait(pc, () => document.querySelector('#dGrid img').alt === 'Garen', null, 'meta');
@@ -1632,9 +1632,9 @@ const leagueData = (over = {}) => ({
     // in the draft rows has its number in the list (here with your games on it and with Friend), in every mode and
     // whatever role the list shows; teammates keep the draft's score, and the total adds up the numbers shown
     const mine = () => pc.textContent('#dUs .dslot[data-me] .dsc'), inList = (c) => pc.textContent(`#dGrid .dchamp:has(img[alt="${c}"]) .dsc`);
-    assert.deepStrictEqual(await slots('dUs'), ['Garen +0.2 (hovering)', '?', 'Lux +9.6 (hovering) (you)', '?', 'Thresh +0.0 (hovering)'], 'your Lux as in the list');
+    assert.deepStrictEqual(await slots('dUs'), ['Garen +0.2 (hovering)', '?', 'Lux +7.4 (hovering) (you)', '?', 'Thresh +0.0 (hovering)'], 'your Lux as in the list');
     assert.match(await pc.getAttribute('#dUs .dslot[data-me]', 'title'), /\nYou: won 3 of 5\nWith Friend: won 3 of 5$/, 'and why, as in the list');
-    assert.strictEqual(await text(pc, '#dUsScore'), '+9.8', 'the total adds up the numbers shown');
+    assert.strictEqual(await text(pc, '#dUsScore'), '+7.6', 'the total adds up the numbers shown');
     for (const m of ['matchups', 'meta']) {
       await pc.click(`#dModes [data-mode="${m}"]`);
       await wait(pc, (m) => document.querySelector(`#dModes [data-mode="${m}"]`).getAttribute('aria-selected') === 'true', m, m);
@@ -1646,10 +1646,10 @@ const leagueData = (over = {}) => ({
     assert.strictEqual(await mine(), metaLux, 'your middle Lux keeps its number while the list shows top');
     await pc.click('#dModes [data-mode="balanced"]');
     await pc.click('#dRoles [data-role="MIDDLE"]');
-    await wait(pc, () => document.querySelectorAll('#dGrid .dchamp').length === 4 && document.querySelector('#dUs .dslot[data-me] .dsc').textContent === '+9.6', null, 'balanced middle again');
+    await wait(pc, () => document.querySelectorAll('#dGrid .dchamp').length === 4 && document.querySelector('#dUs .dslot[data-me] .dsc').textContent === '+7.4', null, 'balanced middle again');
     await pc.click('#dGrid .dchamp:has(img[alt="Ahri"])', { button: 'right' });
     await wait(pc, () => document.querySelector('#dGrid .dchamp').hasAttribute('data-fav'), null, 'a favorite');
-    assert.deepStrictEqual(await dGrid(), ['Ahri +12.8 (favorite)', 'Lux +9.6', 'Zed +2.1 (off)', 'Vi −4.6']);
+    assert.deepStrictEqual(await dGrid(), ['Ahri +9.1 (favorite)', 'Lux +7.4', 'Zed +1.1 (off)', 'Vi −4.6']);
     assert.deepStrictEqual(await pc.evaluate(() => JSON.parse(localStorage.getItem('lpc-favs'))), [103]);
     await pc.click('#dGrid .dchamp:has(img[alt="Ahri"])', { button: 'right' });
     await wait(pc, () => !document.querySelector('#dGrid [data-fav]'), null, 'no favorite');
