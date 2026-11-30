@@ -420,6 +420,50 @@ app.once('browser-window-created', (e, win) => win.webContents.once('did-finish-
     await js(`lpcClient.overlay({ visible: true, pos: 'custom', box: { x: 0.25, y: 0.5 }, scale: 1, muted: true })`);
     await until(() => { const o = ov.getBounds(); return o.x === d.x + Math.round(0.25 * d.width) && o.width === 300 && o.height === 360; }, 'the overlay back in its box');
     console.log(`everyone's rank over the whole screen: ${JSON.stringify(boardText.slice(0, 120))}`);
+    // app 1.58: with parts to click on it (prog) the app tells the page where the mouse is, with no Windows mouse hook
+    // (Windows can drop it for good, and the enemy spell strip then took no clicks for the rest of the game): over a
+    // spell the window takes the mouse, off it gives it back, as often as you like; nothing is sent while the page has
+    // the mouse or the overlay is hidden. The window's own setIgnoreMouseEvents is only noted: under X, a window taking
+    // the mouse gets the real pointer's moves, which isn't where this made-up mouse is
+    {
+      const ignores = [], moves = [], realPoint = screen.getCursorScreenPoint, realIgnore = ov.setIgnoreMouseEvents, realSend = ov.webContents.sendInputEvent;
+      const wait = (ms) => new Promise((res) => setTimeout(res, ms)), last = () => ignores[ignores.length - 1] || [];
+      let mouse = { x: d.x + 1, y: d.y + 1 };
+      screen.getCursorScreenPoint = () => mouse;
+      ov.setIgnoreMouseEvents = (...a) => { ignores.push(a); };
+      ov.webContents.sendInputEvent = (e) => { moves.push(e); return realSend.call(ov.webContents, e); };
+      try {
+        await js(`lpcClient.overlay({ visible: true, pos: 'tl', scale: 1, board: true, prog: true,
+          strip: [{ name: 'Zed', pic: 'https://127.0.0.1:9/zed.png', spells: [{ k: 'f:Zed', icon: 'https://127.0.0.1:9/flash.png', name: 'Flash' }] }] })`);
+        await until(async () => ov.getBounds().width === d.width && await ov.webContents.executeJavaScript('!!document.querySelector(".strip button")'), 'the enemy spell strip over the whole screen');
+        const r = await ov.webContents.executeJavaScript('(({ x, y, width, height }) => ({ x, y, width, height }))(document.querySelector(".strip button").getBoundingClientRect())');
+        const cx = Math.round(r.x + r.width / 2), cy = Math.round(r.y + r.height / 2);
+        for (let i = 1; i <= 3; i++) {
+          mouse = { x: d.x + cx, y: d.y + cy };
+          await until(() => last()[0] === false, `the overlay takes the mouse over the spell (${i})`);
+          assert(moves.some((m) => m.type === 'mouseMove' && m.x === cx && m.y === cy), `the move sent where the mouse is: ${JSON.stringify(moves.slice(-3))}`);
+          const n = moves.length;
+          mouse = { x: d.x + 5, y: d.y + 5 };
+          await wait(150);
+          assert.strictEqual(moves.length, n, 'no moves sent while the page has the mouse');
+          realSend.call(ov.webContents, { type: 'mouseMove', x: 5, y: 5 }); // Windows' own move, off the spell, as the window has the mouse
+          await until(() => last()[0] === true, `the overlay gives the mouse back off the spell (${i})`);
+        }
+        assert.strictEqual(ignores.filter((a) => a[0] === false).length, 3, `the mouse taken once each time: ${JSON.stringify(ignores)}`);
+        assert(ignores.every((a) => a.length === 1), `no Windows mouse hook (forward): ${JSON.stringify(ignores)}`);
+        await js('lpcClient.overlay({ visible: false })');
+        await until(() => !ov.isVisible(), 'the strip hidden');
+        const sent = moves.length;
+        mouse = { x: d.x + cx, y: d.y + cy };
+        await wait(300);
+        assert.strictEqual(moves.length, sent, 'no moves sent while the overlay is hidden');
+      } finally {
+        screen.getCursorScreenPoint = realPoint;
+        ov.setIgnoreMouseEvents = realIgnore;
+        ov.webContents.sendInputEvent = realSend;
+      }
+      console.log(`the enemy spell strip takes the mouse over a spell and gives it back, 3 times (${moves.length} moves sent)`);
+    }
     await js('lpcClient.overlay({ visible: false })');
     await until(() => !ov.isVisible(), 'the overlay hidden');
 

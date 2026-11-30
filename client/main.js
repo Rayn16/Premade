@@ -780,7 +780,24 @@ function hider() {
 // everyone's rank on it (board: the loading screen, or the overlay shortcut in a game) it covers the whole screen.
 // With Aion 2's panels on it (prog, app 1.46) the mouse still goes through to the game, but the page hears it move and
 // takes it while it's over a panel (overlay-mouse), so a panel can be opened, closed, dragged and clicked.
-let overlayState = { visible: false }, placed = '', placedShape = '', placedAt = null, editing = false, passing = false, moveTimer = null, overlayRevision = 0, overlayGone = null;
+// App 1.58: the page hears the mouse from here (hover), not from Electron's forward option: its Windows mouse hook is
+// dropped by Windows for good once the app is busy for a moment while the mouse moves, and since the enemy spell strip
+// keeps prog on all game (What's new 188), the strip then took no clicks until the game ended.
+let overlayState = { visible: false }, placed = '', placedShape = '', placedAt = null, editing = false, passing = false, taken = false, moveTimer = null, overlayRevision = 0, overlayGone = null;
+let hoverTimer = null, hoverAt = '';
+function hover() { // while it has parts to click and the page hasn't taken the mouse: where the mouse is, as a move when it changes
+  const on = !!overlay && passing && !editing && !!overlayState.visible;
+  if (on === !!hoverTimer) return;
+  clearInterval(hoverTimer);
+  hoverAt = '';
+  hoverTimer = on ? setInterval(() => {
+    if (taken || !overlay || overlay.isDestroyed()) return;
+    const p = screen.getCursorScreenPoint(), b = overlay.getBounds(), x = p.x - b.x, y = p.y - b.y;
+    if (x < 0 || y < 0 || x >= b.width || y >= b.height || hoverAt === `${x},${y}`) return;
+    hoverAt = `${x},${y}`;
+    overlay.webContents.sendInputEvent({ type: 'mouseMove', x, y });
+  }, 30) : null;
+}
 const display = async () => {
   if (overlayState.any && frontDisplay) return frontDisplay; // who's talking in another game: on that game's screen
   const s = chosen(await screens(false));
@@ -817,7 +834,7 @@ ipcMain.on('overlay', (e, s) => {
   clearTimeout(overlayGone);
   // hidden 5 minutes (League closed, a room gone quiet): the window and its page process go, about 50 MB; the next
   // show makes it again in under a second
-  if (!s.visible) { if (overlay) { overlay.hide(); overlayGone = setTimeout(() => { if (overlay && !overlayState.visible) { overlay.destroy(); overlay = null; editing = passing = false; } }, 300e3); } placed = placedShape = ''; return; }
+  if (!s.visible) { if (overlay) { overlay.hide(); overlayGone = setTimeout(() => { if (overlay && !overlayState.visible) { overlay.destroy(); overlay = null; editing = passing = false; } }, 300e3); } placed = placedShape = ''; hover(); return; }
   placeOverlay(s, revision);
 });
 // where it goes again once the screens change (League switching resolution, a screen plugged in or out): Windows may
@@ -832,7 +849,10 @@ async function placeOverlay(s, revision = ++overlayRevision) {
     if (!screen.listeners('display-added').includes(replaceOverlay)) for (const ev of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(ev, replaceOverlay); // once: the window can be made again
     overlay.setAlwaysOnTop(true, 'screen-saver');
     overlay.setIgnoreMouseEvents(true);
-    overlay.webContents.on('did-finish-load', () => overlay.webContents.send('overlay', overlayState));
+    overlay.webContents.on('did-finish-load', () => {
+      if (taken) { taken = false; overlay.setIgnoreMouseEvents(!editing); } // loaded again (keepUp) while it had the mouse: its new page hasn't
+      overlay.webContents.send('overlay', overlayState);
+    });
     overlay.on('move', () => {
       if (!editing) return; // only a drag in Move it: Windows moving it (a resolution change) mustn't make it "where I dragged it"
       clearTimeout(moveTimer);
@@ -848,9 +868,11 @@ async function placeOverlay(s, revision = ++overlayRevision) {
   if (editing !== !!s.edit || passing !== !!s.prog) {
     editing = !!s.edit;
     passing = !!s.prog;
-    overlay.setIgnoreMouseEvents(!editing, { forward: passing && !editing });
+    overlay.setIgnoreMouseEvents(!editing);
     overlay.setFocusable(editing);
+    taken = false;
   }
+  hover();
   const k = Math.min(2, Math.max(0.7, +s.scale || 1)), box = s.pos === 'custom' && s.box && Number.isFinite(s.box.x) && Number.isFinite(s.box.y) ? s.box : null;
   const board = !!s.board && !editing, key = JSON.stringify([s.pos, k, box, board]), shape = JSON.stringify([s.pos, k, board]);
   if (placed === key) return;
@@ -869,7 +891,7 @@ async function placeOverlay(s, revision = ++overlayRevision) {
   overlay.showInactive();
 }
 ipcMain.on('overlay-done', (e) => { if (fromSite(e) && win) win.webContents.send('overlay-moved', { done: true }); }); // its Done button
-ipcMain.on('overlay-mouse', (e, on) => { if (fromSite(e) && overlay && passing && !editing) overlay.setIgnoreMouseEvents(!on, { forward: true }); });
+ipcMain.on('overlay-mouse', (e, on) => { if (fromSite(e) && overlay && passing && !editing) { overlay.setIgnoreMouseEvents(!on); taken = !!on; hoverAt = ''; } });
 // a panel dragged, opened or closed, or a line clicked: the page keeps it
 ipcMain.on('overlay-prog', (e, m) => { if (fromSite(e) && win && !win.isDestroyed() && m && typeof m === 'object') win.webContents.send('overlay-moved', { prog: m }); });
 
