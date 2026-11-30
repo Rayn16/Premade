@@ -17032,7 +17032,7 @@ dialog.wizard { transform: scale(var(--from)); }
       const f = ks.slice(a, z), won = f.filter((e) => team(e.victimId) !== ours).length;
       a = z;
       if (f.length >= 3) evs.push([f[0].timestamp, 'fight', won > f.length - won ? 'us' : won < f.length - won ? 'them' : '', `a fight, ${won} for ${f.length - won}${f[0].position ? ` in ${placeOf(f[0].position, ours)}` : ''}`, 1,
-        `a fight${f[0].position ? ` in ${placeOf(f[0].position, ours)}` : ''}: ${won} kills for ${me ? 'your team' : 'blue side'}, ${f.length - won} for ${me ? 'theirs' : 'red side'}`]);
+        `a fight${f[0].position ? ` in ${placeOf(f[0].position, ours)}` : ''}: ${won} ${won === 1 ? 'kill' : 'kills'} for ${me ? 'your team' : 'blue side'}, ${f.length - won} for ${me ? 'theirs' : 'red side'}`]);
     }
     return evs.sort((a, b) => a[0] - b[0]);
   }
@@ -17419,8 +17419,8 @@ dialog.wizard { transform: scale(var(--from)); }
   // minutes after the last use. A line with a number that isn't in the facts is dropped (aiFits).
   const AI_LIB = 'https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.87/+esm', AI_MODEL = 'Llama-3.1-8B-Instruct-q4f16_1-MLC';
   const AI_CANT = 'I can’t tell that from this game’s numbers.', AI_FIT = 'The review didn’t fit on your graphics card this time.';
-  const AI_REVIEW = 'You are a League of Legends coach talking to the player. From the facts only, write exactly 3 lines, one sentence each, at most 25 words, no headings or numbering. Line 1: how the game went, from what happened when and the gold. Line 2: the player\'s best, with when or why, not only the number. Line 3: the one thing for next game: the Next game aim, with what to do. Say "you". Copy numbers and times exactly as the facts write them. Never work out a new number and never compare two numbers yourself.';
-  const AI_ASK = `You are a League of Legends coach. Answer the player's question about this game in 1 to 3 short sentences, only from the facts. Copy numbers and times exactly as the facts write them; never work out a new number. If the facts don't answer it, reply exactly: ${AI_CANT}`;
+  const AI_REVIEW = 'You are a League of Legends coach talking to the player. From the facts only, write exactly 3 lines, one sentence each, at most 25 words, no headings or numbering. Line 1: how the game went, from what happened when and the gold. Line 2: the player\'s best, with when or why, not only the number. Line 3: the one thing for next game: the Next game aim, with what to do. Say "you". Write only the 3 lines, nothing before or after them. Copy numbers and times exactly as the facts write them, each with the meaning the facts give it. Never work out a new number and never compare two numbers yourself.';
+  const AI_ASK = `You are a League of Legends coach. Answer the player's question about this game in 1 to 3 short sentences, only from the facts. For what to do next game, use the Next game card and the Biggest leak card. Copy numbers and times exactly as the facts write them, each with the meaning the facts give it; never work out a new number. If the facts don't answer it, reply exactly: ${AI_CANT}`;
   const AI_WORKER = `let lib, eng;
 onmessage = async ({ data: m }) => {
   const say = (x) => postMessage({ id: m.id, ...x });
@@ -17464,7 +17464,7 @@ onmessage = async ({ data: m }) => {
   // number in it is one of the facts'
   const aiNums = (t) => (t.match(/\d+(?:[.:,]\d+)*/g) || []).map((n) => n.replace(/,(?=\d{3})/g, ''));
   const aiFits = (line, facts) => { const ok = new Set(aiNums(facts.join('\n'))); return aiNums(line).every((n) => ok.has(n)); };
-  const aiLines = (t) => t.split('\n').map((l) => l.replace(/^\s*(?:[-*•]|\d[.)]|line \d:?)\s*/i, '').replace(/^\*\*[^*]+\*\*:?\s*/, '').trim()).filter((l) => l.split(/\s+/).length >= 4).slice(0, 3);
+  const aiLines = (t) => t.split('\n').map((l) => l.replace(/^\s*(?:[-*•]|\d[.)]|line \d:?)\s*/i, '').replace(/^\*\*[^*]+\*\*:?\s*/, '').trim()).filter((l) => l.split(/\s+/).length >= 4 && !/:$/.test(l)).slice(0, 3); // not "Here are the 3 lines:"
   // this game as finished statements: result and length, the gold at 10:00, 15:00 and the end, what happened when, your
   // numbers and deaths, the 3 cards, your lane opponent's gaps at 10:00, your wards
   function aiFacts(box, r) {

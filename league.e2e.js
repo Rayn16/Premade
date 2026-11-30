@@ -59,7 +59,7 @@ export async function CreateMLCEngine(model, o) {
     if (q === 'slow') await new Promise(() => {});
     if (q) return { choices: [{ message: { content: /made up/.test(q) ? 'You had 987654 gold at 10:00.' : 'Zed was in on it, with their jungler.' } }] };
     reviews++;
-    return { choices: [{ message: { content: ['1. You won it with your team ahead on gold the whole game.', reviews === 1 ? '2. Your best was your 424242 kills.' : '2. Your best was staying alive in fights.', '3. Next game, place more wards before objectives.'].join('\\n') } }] };
+    return { choices: [{ message: { content: [...(reviews === 1 ? ['Here are the 3 lines:'] : []), '1. You won it with your team ahead on gold the whole game.', reviews === 1 ? '2. Your best was your 424242 kills.' : '2. Your best was staying alive in fights.', '3. Next game, place more wards before objectives.'].join('\\n') } }] };
   } } } };
 }
 export async function deleteModelAllInfoInCache(model) { await log({ do: 'del', model }); }`;
