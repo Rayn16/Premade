@@ -232,6 +232,17 @@ globalThis.FlashFinder = (() => {
     }
     return out.sort((a, b) => a[0] - b[0]).map(([, id]) => id);
   }
+  // or the one whose icon sat within 0.05 of the minimap (about 10 px on a 210 px one) of where the light was, read
+  // within 0.7 s of it. spot: the light's foot mapped into the camera box. Their ids, nearest first.
+  // ponytail: the camera box as a flat rectangle; League's tilted view makes the screen's top a little wider on the map
+  function near(foes, at, spot) {
+    const out = [];
+    for (const f of foes) {
+      const p = (f.trail || []).reduce((a, b) => (!a || Math.abs(b.t - at) < Math.abs(a.t - at) ? b : a), null), d = p && Math.hypot(p.x - spot.x, p.y - spot.y);
+      if (p && Math.abs(p.t - at) <= 700 && d <= 0.05) out.push([d, f.id]);
+    }
+    return out.sort((a, b) => a[0] - b[0]).map(([, id]) => id);
+  }
 
   // The finder for one game: push each 640x360 frame (15 a second) with its time (ms); it says when a light starts
   // (started: { id, fi, xb, yb, yt }, for its replay pictures) and, a second later, what it was (done: lights with their
@@ -278,5 +289,5 @@ globalThis.FlashFinder = (() => {
     }
     return f;
   }
-  return { W, H, FPS, P0, LOOSE, luma, slotsOf, beams, flashy, bars, boxColour, arrived, frameFeat, team, call, loose, score, retune, jumped, create };
+  return { W, H, FPS, P0, LOOSE, luma, slotsOf, beams, flashy, bars, boxColour, arrived, frameFeat, team, call, loose, score, retune, jumped, near, create };
 })();

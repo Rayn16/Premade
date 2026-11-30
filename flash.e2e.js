@@ -54,11 +54,11 @@ function fakeApp() {
 const shot = (pg, name) => process.env.SHOTS && pg.screenshot({ path: path.join(process.env.SHOTS, name + '.png') });
 const wait = (page, fn, arg, what, timeout = 15000) => page.waitForFunction(fn, arg, { timeout, polling: 100 }).catch(async (e) => { throw new Error(`waiting for ${what}: ${e.message}`); });
 // a light as the finder gives it (the clues of fixture a1, an enemy, unless changed), t: ms before now
-const light = (page, over, foes) => page.evaluate(([o, f]) => {
+const light = (page, over, foes, box) => page.evaluate(([o, f, box]) => { // foes: [id, jump, x, y]; box: the camera box then
   const t = performance.now() - 1000;
   lpc.flashLight({ id: Math.random(), t, xb: 133, yb: 69, xt: 110, yt: 14, len: 60, wide: 3.59, glowHi: 0.46, n: 2, busy: 0, ingame: true, self: false, p: 4, peak: 139.5, late: 0.09, later: 0.09, arr: { red: 36, blue: 0, green: 0 }, ...o },
-    f && f.map(([id, d]) => ({ id, name: id, trail: [{ x: 0.5, y: 0.5, t: t - 200 }, { x: 0.5 + d, y: 0.5, t }] })));
-}, [over, foes]);
+    f && f.map(([id, d, x = 0.5, y = 0.5]) => ({ id, name: id, trail: [{ x, y, t: t - 200 }, { x: x + d, y, t }] })), box && [{ ...box, t }]);
+}, [over, foes, box]);
 const L = (over = {}) => ({ t: 0, xb: 0, yb: 0, len: 60, wide: 3.5, glowHi: 0.5, n: 1, busy: 0, ingame: true, self: false, p: 4, peak: 120, late: 0.05, later: 0.05, arr: { red: 30, blue: 0, green: 0 }, ...over });
 
 (async () => {
@@ -232,7 +232,11 @@ const L = (over = {}) => ({ t: 0, xb: 0, yb: 0, len: 60, wide: 3.5, glowHi: 0.5,
       await page.evaluate((x) => { window.marksList = [JSON.stringify({ v: 1, at: 1, lights: x })]; }, [L({ call: 'no', len: 40, mark: 'enemy' }), L({ call: 'no', len: 40, mark: 'enemy' }), L({ call: 'no', late: 0.3, mark: 'no' })]);
       await emit(game({ room: 'g0123456789b' }));
       await wait(page, () => lpc.flash().fl, null, 'the finder in the second game', 30000);
-      await light(page, {}, [['Garen', 0.03]]);
+      // What's new 257: Zed's and Garen's icons both jump, but the light (133, 69 on screen) mapped into the camera box
+      // lands on Garen's: his Flash, by itself
+      await light(page, {}, [['Zed', 0.03], ['Garen', 0.03, 0.42, 0.47]], { x: 0.4, y: 0.45, w: 0.2, h: 0.1 });
+      await wait(page, () => (lpcClient.lastOverlay.strip || []).find((r) => r.name === 'Garen').spells.find((x) => x.k === 'flash:Garen').auto, null, 'Garen’s Flash from where the light was');
+      assert.deepStrictEqual(await page.evaluate(() => lpc.flash().fl.lights.map((x) => [x.foe, x.timer, x.who])), [['Garen', 'auto', { jump: ['Zed', 'Garen'], near: ['Garen'], spot: true }]], 'why Garen, kept for the weekly check');
       await emit({ inGame: false, phase: 'EndOfGame' });
       await wait(page, () => document.getElementById('flashDlg').open, null, 'the second Flash check', 10000);
       await page.keyboard.press('1');

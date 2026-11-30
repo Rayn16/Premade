@@ -7485,6 +7485,7 @@ dialog.wizard { transform: scale(var(--from)); }
       if (s.sq) {
         s.px = CameraBox.minimapPixels(cctx, src, s.sq);
         const res = s.last = s.follower.update(s.px, s.sq.s, performance.now(), allyCam);
+        if (fl && res.cam && res.cam.found && res.cam.box) { const b = res.cam.box, n = s.sq.s, t = performance.now(); s.boxes = [...(s.boxes || []).filter((x) => t - x.t < 3000), { x: b.x / n, y: b.y / n, w: b.w / n, h: b.h / n, t }]; } // the camera box, for where a Flash was (What's new 257)
         if (res.found) { me = { x: res.x, y: res.y, t: performance.now(), by: res.by, learned: res.learned }; send(posMsg()); }
         if (mapShown && !document.hidden) preview(src, s.sq, res); // not while the map is on another page
         seeFoes(s);
@@ -11078,7 +11079,12 @@ dialog.wizard { transform: scale(var(--from)); }
     const running = new Set(foeTimers().filter(([, s]) => s > 0).map(([, , k]) => k));
     const can = (league.players || []).filter((p) => p.team !== mine.team && !p.dead && champOf(p.champ)).map((p) => champOf(p.champ).id).filter((id) => !running.has(`flash:${id}`));
     const foes = share && share.foes && share.foes.room === league.room ? share.foes.list.map((f) => ({ id: f.id, trail: f.trail })) : [];
-    const ids = FlashFinder.jumped(foes, l.t).filter((id) => can.includes(id));
+    // which enemy (What's new 257): the one whose icon jumped, or whose icon sat where the light was on your screen,
+    // mapped into the minimap's camera box as it was then; both lists in the marks, for the weekly check
+    const box = share && (share.boxes || []).reduce((a, b) => (!a || Math.abs(b.t - l.t) < Math.abs(a.t - l.t) ? b : a), null), spot = box && Math.abs(box.t - l.t) < 1000 && { x: box.x + (l.xb / FlashFinder.W) * box.w, y: box.y + (l.yb / FlashFinder.H) * box.h };
+    const jump = FlashFinder.jumped(foes, l.t).filter((id) => can.includes(id)), near = spot ? FlashFinder.near(foes, l.t, spot).filter((id) => can.includes(id)) : [], both = jump.filter((id) => near.includes(id));
+    x.who = { jump, near, spot: !!spot };
+    const ids = both.length === 1 ? both : jump.length === 1 && !near.length ? jump : near.length === 1 && !jump.length ? near : both.length ? both : [...new Set([...jump, ...near])];
     if (ids.length === 1) return flashTimer(x, ids[0], 'auto');
     x.asked = ids.length ? ids : can;
     if (x.asked.length) { fl.ask = { x, until: performance.now() + 10000 }; pushOverlay(); }
@@ -22981,6 +22987,9 @@ dialog.wizard { transform: scale(var(--from)); }
   // ---- what's new in each update: once after it comes out (for those who had the app before), and from Settings or
   // the version in the status bar any time
   const NEWS = [
+    [257, 'November 30: auto enemy Flash names the enemy more often', [
+      'Your marks showed it spotted enemy Flashes well but could seldom tell whose. It now also looks at where the light was on your screen and which enemy icon was there on the minimap, so more Flashes start their timer by themselves instead of asking.',
+    ]],
     [256, 'November 30: the Runes tab works on an account with no free rune page', [
       'On an account with no rune page free, League said no to every page Premade made: the one when you lock in and the ones you tap in the Runes tab. League’s own champ select makes a new page for each game there, so now Premade asks League for a page for that game only.',
       'If League still says no, the note saying so is at the top of the Runes tab. It used to sit under the rune editor, which hides while League has no page for you, so a tap seemed to do nothing.',
@@ -24489,7 +24498,7 @@ dialog.wizard { transform: scale(var(--from)); }
         'Off until you turn it on: Settings, Callouts, under Faded faces. Move it moves and sizes the box.', '#optGankClock', 'app'],
       ['Enemy spell strip', 'Their 5 faces above your minimap with Flash, their other spell (from League itself with app 1.52, so a Spellbook swap shows) and their ultimate: click one while you play, without Alt+X (all game with app 1.58), say “Premade, mid flash”, or tap it on your phone, and the countdown starts for you and every Premade teammate in your game, with the letter of who started it. Cooldowns count Cosmic Insight, Ultimate Hunter, Transcendence, their level and their items.',
         'Off until you turn it on: Settings, Overlay, In game. Teammates in your game share it without being in your room.', '#optFoeTimers', 'app'],
-      ['Auto enemy Flash', 'When an enemy Flashes on your screen, Premade starts their Flash on your enemy spell strip by itself, with a gold A, and on the strips of Premade friends in your game (theirs come to yours the same way; one turned off goes off for everyone). It knows who from their minimap icon jumping; when it can’t tell, their faces show by the strip for 10 seconds to click. After the game, a Flash check replays every Flash-like light it saw for one click or key 1 to 5 each, then shows how it did, and it re-tunes itself on your answers, kept only when it scores better. Your answers and the replays are saved in Clips’ Games folder, under Flash marks.',
+      ['Auto enemy Flash', 'When an enemy Flashes on your screen, Premade starts their Flash on your enemy spell strip by itself, with a gold A, and on the strips of Premade friends in your game (theirs come to yours the same way; one turned off goes off for everyone). It knows who from their minimap icon jumping, or from whose icon was where the light was on your screen; when it can’t tell, their faces show by the strip for 10 seconds to click. After the game, a Flash check replays every Flash-like light it saw for one click or key 1 to 5 each, then shows how it did, and it re-tunes itself on your answers, kept only when it scores better. Your answers and the replays are saved in Clips’ Games folder, under Flash marks.',
         'Off until you turn it on: Settings, Overlay, In game, under Enemy spell strip (Windows app 1.55).', '#optFlashAuto, #flashDlg', 'app'],
       ['Teammates’ callouts', 'Say “Premade, mid missing” or tap Missing on your phone, and every Premade teammate in your game sees “Kai: Zed missing from mid” with your letter, and you see theirs.',
         'Off until you turn it on: Settings, Callouts, From your team.', '#optTeamCall', 'app'],
@@ -24611,7 +24620,7 @@ dialog.wizard { transform: scale(var(--from)); }
     plan: (gs, team) => planOf(gs, team), planStore: () => planX, planLine: (rows) => planLine(rows), planKeep: (id, ps) => planKeep(id, ps), planWords: (n, t, id, ev) => { const was = [curGame, league]; curGame = { id }; league = { events: ev || [] }; try { return planWords(n, t); } finally { [curGame, league] = was; } }, planReport: (r, tl) => { const e = planReportEl(r, tl); return e && e.outerHTML; },
     weakSide: (rows, data) => { for (const [k, v] of Object.entries(data)) scoutData.set(k, v); return weakSide(rows); },
     flash: () => ({ on: flashOn(), fl: fl && { lights: fl.lights.map(({ pic, ...x }) => x), ask: flashAsk(), slot: fl.f.flashSlot }, game: flashGame && flashGame.lights.map(({ pic, ...x }) => x) }),
-    flashLight: (l, foes) => { if (fl) { if (foes && share) share.foes = { room: league.room, list: foes }; fl.caps.set(l.id, { x: 0, y: 0, cv: document.createElement('canvas') }); flashLight(l); } }, // a light as the finder says it, past the screen
+    flashLight: (l, foes, boxes) => { if (fl) { if (foes && share) share.foes = { room: league.room, list: foes }; if (share) share.boxes = boxes || []; fl.caps.set(l.id, { x: 0, y: 0, cv: document.createElement('canvas') }); flashLight(l); } }, // a light as the finder says it, past the screen
     flashStop: () => flashStop(),
     said: (p) => heardTimer(p),
     fight: () => ({ ...fight, said: [...fight.said] }), // What's new 243: the dots read, your R, the checks said
