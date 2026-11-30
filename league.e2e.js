@@ -349,7 +349,7 @@ function fakeLcu(method, p, body) {
   if (p === '/lol-perks/v1/recommended-champion-positions') return ok(Object.fromEntries(Object.entries(POSITIONS).map(([k, v]) => [k, { recommendedPositions: v }])));
   if ((m = /^\/lol-perks\/v1\/recommended-pages\/champion\/(\d+)\/position\/([A-Z]+)\/map\/11$/.exec(p))) return ok((POSITIONS[m[1]] || []).includes(m[2]) ? [RUNES] : []);
   if (p === '/lol-perks/v1/pages' && method === 'GET') return ok(lcu.pages);
-  if (p === '/lol-perks/v1/pages' && lcu.full) return { status: 400, data: { message: 'Max pages reached' } };
+  if (p === '/lol-perks/v1/pages' && lcu.full && !(lcu.full === 'temp' && body.isTemporary)) return { status: 400, data: { message: 'Max pages reached' } }; // 'temp': a page for one game still goes on
   if (p === '/lol-perks/v1/pages') { const page = { ...body, id: 49 + lcu.pages.length, isEditable: true }; for (const x of lcu.pages) x.current = false; lcu.pages.push(page); return ok(page); } // 50, then 51
   if ((m = /^\/lol-perks\/v1\/pages\/(\d+)$/.exec(p))) { Object.assign(lcu.pages.find((x) => x.id === +m[1]), body); return { status: 201, data: null }; }
   if (p === '/lol-perks/v1/currentpage') { for (const x of lcu.pages) x.current = x.id === body; return { status: 204, data: null }; }
@@ -2710,6 +2710,31 @@ const leagueData = (over = {}) => ({
     await wait(pc, () => document.querySelector('#ruForList .rurow[aria-pressed="true"]')?.innerText.startsWith('Your usual'), null, 'your own runes');
     assert.deepStrictEqual(callsTo(/^\/lol-perks\/v1\/pages\/50$/, 'PUT').pop()[2].selectedPerkIds, [8229, 8226, 8210, 8237, 8139, 8135, 5008, 5008, 5002]);
     console.log('second champ select: the app’s rune page reused for Lux, Flash on F, then your own usual page');
+    // What's new 256: an account with no free rune page (Rayan's second one, 30 Nov: League said 400 to every new page,
+    // and the note saying so was under the editor). League says no again: the note is on top and League's words in the
+    // log; then a page for this game only goes on from a tap
+    {
+      const lpc50 = lcu.pages.find((x) => x.id === 50), curWas = lcu.pages.find((x) => x.current), since = lcu.calls.length;
+      lpc50.name = 'Not Premade’s'; // no page of Premade's own to change
+      lcu.full = true;
+      await pc.evaluate(() => { lpcClient.log = (line) => lpcClient.calls.push(`log ${line}`); });
+      await pc.click('#ruForList .rurow:has-text("Riot’s pick")');
+      await wait(pc, () => /^Couldn’t add a rune page/.test(document.getElementById('csRunesNote').textContent), null, 'the note when League says no');
+      assert(await pc.isVisible('#csRunesNote') && await pc.evaluate(() => document.querySelector('.cstab[data-cs="runes"]').firstElementChild.id === 'csRunesNote'), 'the note on top of the Runes tab');
+      assert.deepStrictEqual(callsTo(/^\/lol-perks\/v1\/pages$/, 'POST', since).map((c) => c[2].isTemporary), [undefined, true], 'a page, then one for this game');
+      assert(await pc.evaluate(() => lpcClient.calls.includes('log League didn’t take a rune page: 400 Max pages reached')), 'League’s words in the log');
+      lcu.full = 'temp';
+      await pc.click('#ruForList .rurow:has-text("Riot’s pick")');
+      await wait(pc, () => document.querySelector('#ruForList .rurow[aria-pressed="true"]')?.innerText.startsWith('Riot’s pick'), null, 'Riot’s pick for this game only');
+      const temp = lcu.pages.find((x) => x.isTemporary);
+      assert.deepStrictEqual([temp.name, temp.current, callsTo(/^\/lol-perks\/v1\/pages$/, 'POST', since).length], ['LPC Lux', true, 4]);
+      lcu.full = false;
+      lcu.pages.splice(lcu.pages.indexOf(temp), 1); // gone with the game
+      lpc50.name = 'LPC Lux';
+      if (curWas) curWas.current = true;
+      await pc.evaluate(() => { delete lpcClient.log; });
+      console.log('no free rune page: League’s no on top of the Runes tab and in the log, then a page for this game only from a tap');
+    }
     // ---- a third: your rune page and spells picked by hand before you lock in stay, and your favorite skin goes on
     const cs3 = lcu.calls.length;
     champSelect(779);

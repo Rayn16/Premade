@@ -3184,6 +3184,7 @@ dialog.wizard { transform: scale(var(--from)); }
         <div id="mixBox" class="mic" hidden><div class="mixbar" aria-hidden="true"><span id="mixAd"></span><span id="mixAp"></span></div><p id="mixNote" class="hint"></p></div>
         </div>
         <div class="cstab rt" data-cs="runes" role="tabpanel" hidden>
+        <p id="csRunesNote" class="hint" role="status" hidden></p>
         <section id="ruVs" class="rugrp" aria-label="Pages against their laner" hidden><div class="ruhead"><h3 id="ruVsHead"></h3><div id="ruFaces" class="rufaces" role="group" aria-label="Their laner"></div></div><p id="ruVsNote" class="runote"></p><div id="ruVsList" class="rugrp"></div></section>
         <section id="ruFor" class="rugrp" aria-label="Pages for your champion" hidden><div class="ruhead"><h3 id="ruForHead"></h3></div><div id="ruForList" class="rugrp"></div></section>
         <section id="ruMine" class="rugrp" aria-label="Your saved pages" hidden><div class="ruhead"><h3>Your pages</h3></div><div id="ruMineList" class="rugrp"></div></section>
@@ -3191,7 +3192,6 @@ dialog.wizard { transform: scale(var(--from)); }
           <div class="rubh"><h3>Edit runes</h3><p id="csDirty" hidden>Not saved yet</p></div>
           <div id="csEditor" class="rucols"></div>
           <div class="rusave"><label class="rufield">Page name<input id="csPageName" type="text" maxlength="25" autocomplete="off" spellcheck="false"></label><button id="csPageSave" class="btn primary" type="button">Save</button><button id="csPageNew" class="btn" type="button">Save as a new page</button></div>
-          <p id="csRunesNote" class="hint" role="status"></p>
         </section>
         </div>
         <div class="cstab" data-cs="spells" role="tabpanel" hidden>
@@ -10697,8 +10697,13 @@ dialog.wizard { transform: scale(var(--from)); }
   // a page over Premade's own ("LPC ...") page, else as a new one, made the one League uses
   async function lpcPage(page) {
     const pages = await lcuGet('/lol-perks/v1/pages'), old = Array.isArray(pages) && pages.find((x) => x && String(x.name).startsWith('LPC ') && x.isEditable);
-    const r = old ? await lcuAsk('PUT', `/lol-perks/v1/pages/${old.id}`, { ...old, ...page }) : await lcuAsk('POST', '/lol-perks/v1/pages', page);
+    let r = old ? await lcuAsk('PUT', `/lol-perks/v1/pages/${old.id}`, { ...old, ...page }) : await lcuAsk('POST', '/lol-perks/v1/pages', page);
+    // What's new 256: an account with no free page (Rayan's second one, 30 Nov: League answered 400 to every new page,
+    // while its own champ select makes a new page there each game) gets one for this game only, as League's own.
+    // ponytail: isTemporary is League's own page field, not tried on a real client yet; the log line says if it fails
+    if (!old && r.status === 400) r = await lcuAsk('POST', '/lol-perks/v1/pages', { ...page, isTemporary: true });
     if (okStatus(r) && old) await lcuAsk('PUT', '/lol-perks/v1/currentpage', old.id);
+    if (!okStatus(r)) clog(`League didn’t take a rune page: ${r.status} ${(r.data && r.data.message) || ''}`.slice(0, 300));
     return r;
   }
   // two summoner spells with Flash on the key you want; what went on, for the note ('' when League didn't take them)
@@ -12999,6 +13004,11 @@ dialog.wizard { transform: scale(var(--from)); }
     if (!$('ruFor').hidden) ruList($('ruForList'), fr);
     $('ruMine').hidden = !mp.length || !runeTrees.length;
     if (!$('ruMine').hidden) ruList($('ruMineList'), mp);
+    // the note on top (What's new 256: it was under the editor, which hides while League has no rune page for you, so a
+    // page League refused said nothing)
+    const note = (remoteNote && remoteNote.ok ? '' : noteNow('runes')) || runesWhy || (hand.runes ? 'Your own page. Premade won’t swap it for its runes when you lock in.' : '');
+    $('csRunesNote').textContent = note;
+    $('csRunesNote').hidden = !note;
     // the editor
     $('csRunes').hidden = !cur || !runeTrees.length;
     if ($('csRunes').hidden) return;
@@ -13009,7 +13019,6 @@ dialog.wizard { transform: scale(var(--from)); }
     $('csDirty').hidden = !csEd.dirty;
     $('csPageSave').disabled = !csEd.dirty || !csEd.edit || !runesOk(csEd.p);
     $('csPageNew').disabled = !runesOk(csEd.p);
-    $('csRunesNote').textContent = (remoteNote && remoteNote.ok ? '' : noteNow('runes')) || runesWhy || (hand.runes ? 'Your own page. Premade won’t swap it for its runes when you lock in.' : '');
   }
   // the editor: primary and secondary side by side when there's room. Trees with names; keystones big with names;
   // each row's runes with the picked one's name and what it does; the shards. A column is made again when its tree
@@ -22972,6 +22981,10 @@ dialog.wizard { transform: scale(var(--from)); }
   // ---- what's new in each update: once after it comes out (for those who had the app before), and from Settings or
   // the version in the status bar any time
   const NEWS = [
+    [256, 'November 30: the Runes tab works on an account with no free rune page', [
+      'On an account with no rune page free, League said no to every page Premade made: the one when you lock in and the ones you tap in the Runes tab. League’s own champ select makes a new page for each game there, so now Premade asks League for a page for that game only.',
+      'If League still says no, the note saying so is at the top of the Runes tab. It used to sit under the rune editor, which hides while League has no page for you, so a tap seemed to do nothing.',
+    ]],
     [255, 'November 30: the spell strip takes your clicks all game', [
       'With the app update (1.58), a click on the enemy spell strip works for the whole game. The overlay saw your mouse over the strip through a Windows mouse hook, and Windows can switch such a hook off for good when the app is busy for a moment; after that your clicks went through to League. The app now checks where your mouse is itself, 33 times a second, and only while the overlay has something to point at.',
       'The same goes for the What to buy pills, the names and stats on everyone’s rank, and the Scoreboard button after a game.',
@@ -24343,7 +24356,7 @@ dialog.wizard { transform: scale(var(--from)); }
         'Settings, Champ select: type your champions, first choice first, then your bans.', '#optHoverPicks', 'app'],
       ['Lock in before time runs out', 'When your pick is about to run out of time with a champion hovered, Premade locks it in for you, so you never dodge by accident.',
         'Settings, Champ select, Match found and champ select. Off until you tick it.', '#optAutoLock', 'app'],
-      ['Runes, spells and builds', 'When you lock in: a rune page (the most popular, Riot’s, or your own usual one), your summoner spells with Flash on your key, and the most popular build and yours in League’s shop. In champ select’s Runes tab, pages to tap: the ones high elo players take against your laner (most taken first, with Wins more on a page that wins clearly more), the most taken, your usual and Riot’s for your champion, and your own pages; a tap puts it on in League. Below them, an editor with every rune’s name and what it does. Below Master they come from Emerald and Diamond games once your champion has enough of them, and the tier list and champion pages can switch between those and Challenger and Grandmaster games.',
+      ['Runes, spells and builds', 'When you lock in: a rune page (the most popular, Riot’s, or your own usual one), your summoner spells with Flash on your key, and the most popular build and yours in League’s shop. In champ select’s Runes tab, pages to tap: the ones high elo players take against your laner (most taken first, with Wins more on a page that wins clearly more), the most taken, your usual and Riot’s for your champion, and your own pages; a tap puts it on in League (on an account with no free rune page, as a page for that game only, like League’s own; if League still says no, the note on top says so). Below them, an editor with every rune’s name and what it does. Below Master they come from Emerald and Diamond games once your champion has enough of them, and the tier list and champion pages can switch between those and Challenger and Grandmaster games.',
         'On unless you turn it off: Settings, Champ select, Runes and items, which also picks the games.', '#optRunes', 'app'],
       ['Scouting', 'Your team’s ranks, last 20 games and tags (a win streak, a first game on a champion, premades, Autofill, a possible smurf) in champ select, and everyone’s from the loading screen on. Names Riot hides in Solo/Duo champ select stay hidden.',
         'On unless you turn it off: Settings, League, and Settings, Overlay, Loading screen. In a game, Alt+X shows or hides everyone’s rank.', '#optScout', 'app'],
