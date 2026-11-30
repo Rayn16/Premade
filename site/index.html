@@ -4357,8 +4357,10 @@ dialog.wizard { transform: scale(var(--from)); }
     if (peerOpts.config) peerOpts.config.iceServers = iceServers; else peerOpts.config = { iceServers };
   };
   const getTurn = () => (local ? Promise.resolve() : fetch(serverUrl + '/turn', { signal: AbortSignal.timeout(5000) }).then((r) => r.json()).then((j) => useIce(j.iceServers)).catch(() => {}));
-  const turnReady = getTurn();
-  setInterval(getTurn, 12 * 3600000);
+  let turnAsk = null; // Just League asks only when a room or the relay check needs it (What’s new 259)
+  const turnReady = () => (turnAsk ||= getTurn());
+  if (!opts.justLeague) turnReady();
+  setInterval(() => { if (turnAsk) turnAsk = getTurn(); }, 12 * 3600000);
   // every 2 hours, fresh relays from whichever of our Peers is connected (they last 5 hours or more)
   let turnAt = 0;
   setInterval(() => {
@@ -5238,7 +5240,7 @@ dialog.wizard { transform: scale(var(--from)); }
   });
 
   async function openPeer(id) {
-    await turnReady;
+    await turnReady();
     return new Promise((resolve, reject) => {
       const p = roomMsgs(new Peer(id, peerOpts));
       const fail = (err) => { p.destroy(); reject(err); };
@@ -5997,7 +5999,7 @@ dialog.wizard { transform: scale(var(--from)); }
     } catch (err) { close(); throw err; }
   }
   async function relayCheck() { // a call that may only go through our relay (TURN): it works on this network or not
-    await turnReady;
+    await turnReady();
     const ice = ((peerOpts.config && peerOpts.config.iceServers) || []).filter((s) => [].concat(s.urls).some((u) => /^turns?:/.test(u)));
     if (!ice.length) return { ok: null, name: 'Relay (TURN)', say: 'no relay passwords yet: join a room once, then check again' };
     const p = await pcPair({ iceServers: ice, iceTransportPolicy: 'relay' });
@@ -22995,6 +22997,9 @@ dialog.wizard { transform: scale(var(--from)); }
   // ---- what's new in each update: once after it comes out (for those who had the app before), and from Settings or
   // the version in the status bar any time
   const NEWS = [
+    [259, 'November 30: Just League skips the rooms setup at start', [
+      'With Just League on, Premade no longer asks our server for rooms’ relay passwords each time it starts. It asks only when you join a room. Nothing else from Rooms, Aion 2 or RE4 was running for Just League: their code only runs once you open them.',
+    ]],
     [258, 'November 30: faded faces go when the enemy shows up', [
       'An enemy’s faded face could stay on your minimap while they were plainly on it somewhere else. Premade only counted a red icon as theirs on a sure match two frames in a row, and an icon half under a teammate’s, under a ping or there for a moment often isn’t one.',
       'Now a red icon that’s likely them takes their faded face off until Premade is sure where they are again. On one of your recorded games, faces stayed up over an enemy who was on the minimap for 12 seconds in all; now 3. The callouts still wait for a sure match.',
@@ -24207,7 +24212,7 @@ dialog.wizard { transform: scale(var(--from)); }
       ['Hide the room, and host controls', 'The host can hide the room: it leaves Open voice rooms, and only the friends they tick under Who can see it find it there and join in one click. It gets a password too (the invite link carries it), and unticking someone in the room keeps them in but stops them coming back. The host can also remove someone, and mute a noisy mic for everyone with Mute for all on their card.',
         'Hide room, in your room’s Current room panel. Only the host has it: whoever made the room, or once they leave, the player listed first.', '#lockBtn, #createBtn'],
       ['Setup for what you play', 'The first start asks your name and how you’ll use Premade: With friends in rooms (then what you play) or Just League. It tests your mic and checks your League screen only if you play League. With friends in rooms ends with you creating a room or joining a friend’s; Just League ends with Start with League and the overlay’s look, then opens on Profile.', 'Runs on your first start; Run setup again in Settings, App.', '#setupAgain'],
-      ['Just League', 'Only League’s pages in the sidebar, with Recording (record your screen, Clip anywhere) and Settings at the bottom: Rooms, Friends, Remote help, Aion 2 and RE4 co-op are hidden, and Premade opens on Profile. Voice still works in your League games, and an invite link still opens its room.', 'Settings, App: Just League, or pick Just League in setup.', '#optJustLeague'],
+      ['Just League', 'Only League’s pages in the sidebar, with Recording (record your screen, Clip anywhere) and Settings at the bottom: Rooms, Friends, Remote help, Aion 2 and RE4 co-op are hidden, and Premade opens on Profile. Voice still works in your League games, and an invite link still opens its room. Rooms’ relay passwords are only asked for once you join one (What’s new 259).', 'Settings, App: Just League, or pick Just League in setup.', '#optJustLeague'],
       ['What you play', 'Aion 2 and RE4 co-op show in the sidebar only if you tick them. If you never said, both show.', 'Settings, App: What you play, or in setup.', '#optPlays'],
       ['Mic and noise', 'Pick your mic and where voices play (Wave Link’s Voice Chat channel works), a noise gate that can set itself, smart noise removal (which stands in for the browser’s own noise filter, as Discord’s Krisp does, so your voice stays clear) and studio voice. Premade warns you about a crackling mic, uses another mic instead of a Bluetooth headset’s (which makes everything sound muffled), closes your mic when you leave the room, says when Windows turns other sounds down during voice chat, which can make your friends’ voices quiet too, and can lower your other apps, your game too, only while a friend talks (as Discord’s attenuation).',
         'Settings, Voice, Microphone: Test mic, then Set the gate for me.', '#micTest'],
