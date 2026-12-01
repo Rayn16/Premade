@@ -1160,9 +1160,6 @@ const leagueData = (over = {}) => ({
       && [...document.querySelectorAll('#dGrid .dchamp')].every((b) => b.getAttribute('aria-disabled') === 'true') && document.querySelector('#tdBans .bansbtn small').textContent === 'All 5 in', null, 'all 5 bans are in');
     await shot(pc, 'pregame-draft-board-all-bans');
     if (process.env.SHOTS) { const vp = pc.viewportSize(); await pc.setViewportSize({ width: 390, height: 844 }); await shot(pc, 'pregame-draft-board-all-bans-phone'); await pc.setViewportSize(vp); }
-    await pc.click('#dModes [data-mode="meta"]');
-    await wait(pc, () => /^Ranked by their high elo win rate and how often they’re picked\./.test(document.getElementById('dNote').textContent), null, 'Meta ban ideas');
-    await pc.click('#dModes [data-mode="balanced"]');
     await pc.click('#tdClear');
     await wait(pc, () => document.querySelectorAll('#tdBans .bq.none').length === 5 && !document.querySelector('#tdUs img.tart') && document.getElementById('tdClear').disabled, null, 'Clear empties the bans too');
     console.log('ban ideas: 3 from the team you build, a ban greys out everywhere, its x takes it back, 5 in stops the ideas, Clear; slots as splash cards');
@@ -1613,11 +1610,7 @@ const leagueData = (over = {}) => ({
     assert.strictEqual(await dRole(), 'Top');
     assert.deepStrictEqual(await dGrid(), ['Garen +4.7', 'Lee Sin −4.9', 'Darius −5.1 (off)']);
     assert.match(await pc.getAttribute('#dGrid .dchamp:nth-child(2)', 'title'), /\nAgainst Zed: won 8 of 12 \(\+0\.1\)$/);
-    await pc.click('#dModes [data-mode="meta"]');
-    await wait(pc, () => document.querySelector('#dGrid img').alt === 'Garen', null, 'meta');
-    assert.deepStrictEqual(await dGrid(), ['Garen +0.2', 'Lee Sin +0.0', 'Darius −0.1 (off)'], 'no −0.0');
-    assert.deepStrictEqual(await pc.evaluate(() => JSON.parse(localStorage.getItem('lpc-draft'))), { mode: 'meta' });
-    await pc.click('#dModes [data-mode="balanced"]');
+    assert.deepStrictEqual(await pc.$$eval('#dModes [data-mode]', (bs) => bs.map((b) => b.textContent)), ['Balanced', 'Matchups'], 'Meta is gone (What\'s new 260)');
     await pc.click('#dRoles [data-role="MIDDLE"]');
     await wait(pc, () => document.querySelectorAll('#dGrid .dchamp').length === 4, null, 'middle again');
     // type anywhere to find a champion, and Enter hovers it; right-click makes a favorite, first in the list
@@ -1635,15 +1628,15 @@ const leagueData = (over = {}) => ({
     assert.deepStrictEqual(await slots('dUs'), ['Garen +0.2 (hovering)', '?', 'Lux +7.4 (hovering) (you)', '?', 'Thresh +0.0 (hovering)'], 'your Lux as in the list');
     assert.match(await pc.getAttribute('#dUs .dslot[data-me]', 'title'), /\nYou: won 3 of 5\nWith Friend: won 3 of 5$/, 'and why, as in the list');
     assert.strictEqual(await text(pc, '#dUsScore'), '+7.6', 'the total adds up the numbers shown');
-    for (const m of ['matchups', 'meta']) {
+    for (const m of ['matchups']) {
       await pc.click(`#dModes [data-mode="${m}"]`);
       await wait(pc, (m) => document.querySelector(`#dModes [data-mode="${m}"]`).getAttribute('aria-selected') === 'true', m, m);
       assert.strictEqual(await mine(), await inList('Lux'), `your Lux as in the list in ${m}`);
     }
-    const metaLux = await mine();
+    const luxNum = await mine();
     await pc.click('#dRoles [data-role="TOP"]');
     await wait(pc, () => document.querySelector('#dRoles [data-role="TOP"]').getAttribute('aria-selected') === 'true', null, 'the list for top');
-    assert.strictEqual(await mine(), metaLux, 'your middle Lux keeps its number while the list shows top');
+    assert.strictEqual(await mine(), luxNum, 'your middle Lux keeps its number while the list shows top');
     await pc.click('#dModes [data-mode="balanced"]');
     await pc.click('#dRoles [data-role="MIDDLE"]');
     await wait(pc, () => document.querySelectorAll('#dGrid .dchamp').length === 4 && document.querySelector('#dUs .dslot[data-me] .dsc').textContent === '+7.4', null, 'balanced middle again');
