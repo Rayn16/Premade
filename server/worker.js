@@ -912,19 +912,26 @@ export class Riot extends DurableObject {
     t = t === 'ed' ? t : '';
     const s = this.sumOf(t), mine = s.c[c] || (s.old && s.old.c[c]) || {}, y = { n: 0, w: 0, vs: {} };
     if (!ROLES.has(role)) role = Object.keys(mine).sort((a, b) => mine[b][0] - mine[a][0])[0] || 'MIDDLE';
-    const k = `${c} ${role} ${t}`, hit = this.memo.get(k);
-    if (hit && Date.now() - hit.at < 1800000) return hit.v;
     if (!t) for (const { v } of this.sql.exec('SELECT v FROM matchups WHERE b = ?', c % 16)) for (const [o, [n, w]] of Object.entries((JSON.parse(v)[c] || {})[role] || {})) { const x = (y.vs[o] ||= [0, 0]); x[0] += n; x[1] += w; y.n += n; y.w += w; }
-    // sorted here, not by SQL's ORDER BY, which the free plan counts as reading every row twice
-    const rows = this.sql.exec('SELECT patch, at, win, opp, gd, d FROM games WHERE champ = ? AND role = ? AND slot >= ? AND slot < ?', c, role, t ? KEEP : 0, t ? 2 * KEEP : KEEP).toArray().sort((a, b) => b.at - a.at);
-    return this.remember(k, `{"t":"${t}","patch":${JSON.stringify(s.p)},"role":"${role}","roles":${JSON.stringify(s.c[c] || {})},"y":${JSON.stringify(y)},"games":[${rows.map((x) => `{"p":${JSON.stringify(x.patch)},"t":${x.at},"w":${x.win},"o":${x.opp},"g":${x.gd ?? 'null'},${x.d.slice(1)}`).join(',')}]}`);
+    // the games, up to 500 rows, come from memory (remember()); the year (y) is read each time, about 13 rows
+    const k = `${c} ${role} ${t}`, hit = this.memo.get(k);
+    // past 60% of the day's free reads (the whole account shares 5M) any kept games will do, however old
+    let games = hit && (Date.now() - hit.at < 7200000 || (this.u && this.u.day === day() && this.u.read > 0.6 * FREE.read)) ? hit.v : null;
+    if (!games) {
+      // sorted here, not by SQL's ORDER BY, which the free plan counts as reading every row twice
+      const rows = this.sql.exec('SELECT patch, at, win, opp, gd, d FROM games WHERE champ = ? AND role = ? AND slot >= ? AND slot < ?', c, role, t ? KEEP : 0, t ? 2 * KEEP : KEEP).toArray().sort((a, b) => b.at - a.at);
+      games = this.remember(k, rows.map((x) => `{"p":${JSON.stringify(x.patch)},"t":${x.at},"w":${x.win},"o":${x.opp},"g":${x.gd ?? 'null'},${x.d.slice(1)}`).join(','));
+    }
+    return `{"t":"${t}","patch":${JSON.stringify(s.p)},"role":"${role}","roles":${JSON.stringify(s.c[c] || {})},"y":${JSON.stringify(y)},"games":[${games}]}`;
   }
-  // an ask reads up to 500 rows, so its answer is kept 30 minutes, the crawl's new games waiting that long, or until
-  // the sweep adds a day (memo.clear()): the last 40 asked (up to about 450 KB each), the oldest leaving first
+  // an ask reads up to 500 games rows, so they're kept 2 hours, the crawl's and the sweep's new games waiting that
+  // long: the last 120 asked (up to about 450 KB each, most far less), the oldest leaving first. 40 kept and a clear on
+  // every sweep day (about every 15 minutes) missed nearly every ask, and a draft board asks about 100 at once
+  // (30 Nov 2026: the account went past the free 5M rows read a day)
   remember(k, v) {
     this.memo.delete(k);
     this.memo.set(k, { at: Date.now(), v });
-    if (this.memo.size > 40) this.memo.delete(this.memo.keys().next().value);
+    if (this.memo.size > 120) this.memo.delete(this.memo.keys().next().value);
     return v;
   }
   // the champions the same high elo players play (pool()): of the n players (of all those asked) with c among their 8
@@ -1113,7 +1120,6 @@ export class Riot extends DurableObject {
     else sw.hi = w.d + 1;
     sw.lo = Math.max(sw.lo, Date.parse(keep + '-01') / 864e5);
     sw.w = null;
-    this.memo.clear(); // every champion's year of matchups (y) may have changed
     this.counted(w.g.length);
   }
 
