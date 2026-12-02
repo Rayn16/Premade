@@ -37,6 +37,13 @@ const page = '<html><head><meta name="description" content="Ashe in ARAM Mayhem:
     { items: [3118, 3158, 4005, 4628], then: [6657], win: 47.6, pick: 1.4, boost: -0.8, augs: [1205] }], 'both core builds: 4 items, then the rest (one in a row it points at), no Rush parts, the same build once, its best augments only');
   assert.deepStrictEqual(d.items, [6672, 3006, 3036, 3031, 3046, 3085], 'the first build, for the page of 13 Nov');
   assert.deepStrictEqual(d.changes, [['W Volley', 'Cooldown', '18/14.5/11/7.5/4', '18/17/16/15/14']], 'the Mayhem changes, not the table’s head');
+  // Dec's page: "Full build" heads each build, its best augments come just before it, items 5 and 6 sit in the buy order (cp-full-pick)
+  const dec = (core, more, augs, win, pick, boost) => [head('Best augments'), cls('cp-augs', augs.map((id) => A(id, 'x'))), cls('cp-best cp-best-wide', [head('Full build'), cls('cp-icons cp-buy-order', [...core.map((id) => el('li', { children: item(id, 'x') })), ...more.map((id) => el('li', { className: 'cp-full-pick', children: item(id, 'x') }))], 'ol'),
+    cls('cp-rush', ['Rush', item(1038, 'x')], 'p'), mini(win, pick, boost)])];
+  const d2 = deepAram(page.replace('<body>', '<body>' + push(['70:' + JSON.stringify(cls('cp-style', [...dec([3032, 3006, 3031, 3036], [3085, 3153], [2087, 2018], '49.4% ±0.1', '16.7%', '+4.4'), ...dec([4005, 3158, 3118, 4628], [3089], [3131], '42.0%', '11.8%', '−2.9')]))])));
+  assert.deepStrictEqual(d2.builds.slice(0, 2), [
+    { items: [3032, 3006, 3031, 3036], then: [3085, 3153], win: 49.4, pick: 16.7, boost: 4.4, augs: [2087, 2018] },
+    { items: [4005, 3158, 3118, 4628], then: [3089], win: 42, pick: 11.8, boost: -2.9, augs: [3131] }], 'Dec\'s page: Full build, items 5-6 as then, the augments just before it');
   assert.deepStrictEqual(deepAram('<html><meta name="description" content="patch 26.22">nothing</html>'), { patch: '26.22', rows: [], pairs: [], why: [], items: [], builds: [], changes: [] }, 'a page that changed: nothing read, nothing thrown');
   const big = page.replace('</body>', push(Array.from({ length: 400 }, (_, i) => `${(0x100 + i).toString(16)}:` + JSON.stringify(el('div', { children: 'x'.repeat(1200) })))) + '</body>'), t0 = performance.now();
   for (let i = 0; i < 20; i++) deepAram(big);
