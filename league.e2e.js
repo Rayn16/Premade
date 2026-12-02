@@ -798,7 +798,7 @@ const leagueData = (over = {}) => ({
     const SUM = { 103: { MIDDLE: [40, 22], TOP: [3, 1] }, 99: { MIDDLE: [12, 7], UTILITY: [20, 10] }, 238: { MIDDLE: [30, 16], BOTTOM: [10, 9] }, 254: { MIDDLE: [18, 13], JUNGLE: [40, 21] },
       86: { TOP: [30, 17] }, 122: { TOP: [20, 9] }, 64: { TOP: [47, 23] } };
     const riotAsked = [], pastAsked = []; // Riot through our server: your account and Sniper's, with Riot's kind of puuid, Sniper in a game, and Riot's copies of four of your games
-    const asked = () => riotAsked.filter((k) => !/\/matches\/EUW1_\d+$/.test(k)); // without the copies
+    const asked = () => riotAsked.filter((k) => !/\/matches\/EUW1_\d+$/.test(k) && !/[?&]bg=1$/.test(k)); // without the copies, and the whole history's background calls (What's new 261)
     const MY_RIOT = 'riot-me-'.padEnd(78, '0'), SNIPER = 'riot-sniper-'.padEnd(78, '0'), FOE = 'riot-foe-'.padEnd(78, '0'), SHADOW = 'riot-shadow-'.padEnd(78, '0');
     const RIOT = {
       '/europe/riot/account/v1/accounts/by-riot-id/Shadow/EUW': { puuid: SHADOW, gameName: 'Shadow', tagLine: 'EUW' }, // Shadow's wins and losses (League's client gives no losses)
@@ -993,7 +993,7 @@ const leagueData = (over = {}) => ({
     await pc.click('#proMore');
     await wait(pc, () => document.getElementById('proMoreNote').textContent === 'No older games.' && document.getElementById('proMore').hidden, null, 'no older games');
     assert.deepStrictEqual([callsTo(/\/enemy4\/matches\?begIndex=20&endIndex=39$/).length, callsTo(/\/enemy4\/matches\?begIndex=30&endIndex=49$/).length], [1, 1]);
-    assert.deepStrictEqual(riotAsked.filter((k) => !asked().includes(k) && !/\/status\/v4\//.test(k)), [`/europe/lol/match/v5/matches/EUW1_${GAME}`], 'Riot’s copy of the game in the report');
+    assert.deepStrictEqual(riotAsked.filter((k) => !asked().includes(k) && !/\/status\/v4\//.test(k) && !/[?&]bg=1$/.test(k)), [`/europe/lol/match/v5/matches/EUW1_${GAME}`], 'Riot’s copy of the game in the report');
     assert.deepStrictEqual(asked(), ['/europe/riot/account/v1/accounts/by-riot-id/Rayan/EUW', `/euw1/lol/league/v4/entries/by-puuid/${MY_RIOT}`, '/europe/riot/account/v1/accounts/by-riot-id/Sniper/EUW',
       `/euw1/lol/spectator/v5/active-games/by-summoner/${SNIPER}`, `/euw1/lol/league/v4/entries/by-puuid/${FOE}`, `/europe/lol/match/v5/matches/by-puuid/${SNIPER}/ids?start=30&count=20`],
       'your puuid in Riot’s API (League’s client has its own kind) and your rank once, for our server to keep; Sniper’s puuid, game, his opponent’s rank and his older games');
@@ -2450,7 +2450,7 @@ const leagueData = (over = {}) => ({
     assert.strictEqual(await text(pc, '#lpTodayText'), '1W 0L · +18 LP');
     assert.strictEqual(await pc.locator('#lpBlocks i.w').count(), 1, 'today as a win block');
     assert(await pc.locator('#lpChart polyline').isVisible(), 'the LP line');
-    assert.strictEqual(await text(pc, '#statsWho'), 'Rayan#EUW · last 20 games');
+    assert.match(await text(pc, '#statsWho'), /^Rayan#EUW · 20 games since [A-Z][a-z]{2} \d{4}$/); // What's new 261: how many and from when
     assert.deepStrictEqual(await pc.$$eval('#form > div', (l) => l.map((d) => d.firstChild.textContent + ' ' + d.querySelector('b').textContent)), ['KDA 4.00', 'CS a minute 5.7', 'Vision score 19.3', 'Kill participation —', 'Deaths a game 3.0']);
     assert.strictEqual(await pc.locator('#form svg:not([hidden]) polyline').count(), 4, 'a line for each, none for kill participation (not in League’s games)');
     const cbRows = await pc.$$eval('#comebacks .srow, #throws .srow', (l) => l.map((e) => e.innerText.replace(/\s+/g, ' ').trim()));

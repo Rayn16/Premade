@@ -302,12 +302,12 @@ const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: path.j
     assert(await pc.evaluate(() => document.getElementById('lpChart').hasAttribute('hidden')), 'none of Rayan’s LP');
     assert.strictEqual(await text(pc, '#lpTodayText'), 'No ranked games yet');
     assert.strictEqual(await pc.inputValue('#lpGoal'), '', 'Smurf has no goal');
-    assert.strictEqual(await text(pc, '#statsWho'), 'Smurf#EUW · last 6 games');
+    assert.match(await text(pc, '#statsWho'), /^Smurf#EUW · 6 games since /);
     await openPage(pc, 'profile');
     await pc.selectOption('#proAcct', 'rayan#euw');
     await openPage(pc, 'stats');
     await wait(pc, () => /^Diamond II · 10 LP/.test(document.getElementById('lpRank').textContent) && !document.getElementById('lpChart').hasAttribute('hidden'), null, 'Rayan’s LP and rank');
-    assert.strictEqual(await text(pc, '#statsWho'), 'Rayan#EUW · last 28 games', 'Rayan’s games, saved, with League on Smurf');
+    assert.match(await text(pc, '#statsWho'), /^Rayan#EUW · 28 games since /, 'Rayan’s games, saved, with League on Smurf');
     await shot(pc, 'ranked-accounts');
     assert.strictEqual(await pc.inputValue('#lpGoal'), 'DIAMOND I');
     await openPage(pc, 'profile');

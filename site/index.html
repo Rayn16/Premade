@@ -1911,6 +1911,10 @@ select.pillsel { position: absolute; width: 1px; height: 1px; padding: 0; border
 .phbar .field { display: flex; align-items: center; gap: 8px; }
 [data-view="stats"] .chips { display: flex; gap: 4px; }
 [data-view="stats"] .chips .tab { min-height: 32px; padding: 0 12px; border-radius: 999px; }
+#statsLoad:not([hidden]) { display: flex; align-items: center; gap: 12px; margin: -4px 0 12px; }
+#statsLoad i { flex: 1; max-width: 240px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+#statsLoad b { display: block; height: 100%; background: var(--muted); transition: width 300ms ease-out; }
+@media (prefers-reduced-motion: reduce) { #statsLoad b { transition: none; } }
 [data-view="stats"] .big { font: 600 24px/1.2 var(--body); font-variant-numeric: tabular-nums; color: var(--fg); }
 [data-view="stats"] .up { color: var(--good); } [data-view="stats"] .down { color: var(--bad); }
 .form5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -3307,8 +3311,13 @@ dialog.wizard { transform: scale(var(--from)); }
           <button class="tab" type="button" role="tab" data-tab="champs">Champions</button>
         </div>
         <span id="statsWho" class="hint"></span>
+        <div id="statsRange" class="chips" role="tablist" aria-label="Which games">
+          <button class="tab" type="button" role="tab" data-range="season" title="Since the January rank reset">This season</button>
+          <button class="tab" type="button" role="tab" data-range="all">All</button>
+        </div>
         <button id="recapBtn" class="btn small" type="button">Make my recap</button>
       </div>
+      <div id="statsLoad" class="loadline lcu-only" hidden><span class="hint"></span><i><b></b></i></div>
       <p id="statsNone" class="hint lcu-only" hidden>Open League once, or add your Riot ID on Profile, and your games show up here.</p>
       <div id="recapBox" class="toolbar" hidden><canvas id="recap" width="600" height="800" aria-label="Your season recap"></canvas><a id="recapSave" class="btn small" href="#" download="season-recap.png" hidden>Save the picture</a></div>
       <section class="panel lcu-only" data-tab="you" aria-labelledby="h-form">
@@ -10035,6 +10044,7 @@ dialog.wizard { transform: scale(var(--from)); }
     if (Array.isArray(m)) myMastery = m;
     if (cp && typeof cp === 'object') champPos = cp;
     if (who && who.puuid) { me0 = who; lpAdopt(myAcct()); }
+    if (h) myHist = histTop(myHist); // your last 100 again: League gives only 20, the stored games fill the rest (What's new 261)
     if (h) historyChanged();
     patchPop();
     renderGame();
@@ -16562,18 +16572,18 @@ dialog.wizard { transform: scale(var(--from)); }
   }
   // the champions you lose to most: your lane opponents in your Summoner's Rift games (all five on the other team
   // when there are no lanes), at least three games and more lost than won; and the teammates' champions you win most with
-  function nemeses() {
+  function nemeses(gs = myGames()) { // gs: Stats gives its own (statsGames)
     const st = new Map();
-    for (const g of myGames()) {
+    for (const g of gs) {
       const m = g.ps[g.me];
       if (g.mode !== 'CLASSIC') continue;
       for (const o of g.ps.filter((p) => p.t !== m.t && (!m.l || p.l === m.l))) { const s = st.get(o.c) || { c: o.c, n: 0, l: 0 }; s.n++; s.l += !m.w; st.set(o.c, s); }
     }
     return [...st.values()].filter((s) => s.n >= 3 && s.l > s.n / 2).sort((a, b) => b.l / b.n - a.l / a.n || b.n - a.n);
   }
-  function allies() {
+  function allies(gs = myGames()) {
     const st = new Map();
-    for (const g of myGames()) {
+    for (const g of gs) {
       const m = g.ps[g.me];
       for (const o of g.ps) if (o !== m && o.t === m.t) { const s = st.get(o.c) || { c: o.c, n: 0, w: 0 }; s.n++; s.w += m.w; st.set(o.c, s); }
     }
@@ -17397,25 +17407,129 @@ dialog.wizard { transform: scale(var(--from)); }
     reportOpen(rep, r);
   }
 
+  // ---- Whole history (What's new 261): every game Riot keeps (about 2 years) for each of your accounts (lpc-accounts),
+  // kept on this PC in IndexedDB (premade-games: one record per account, by Riot ID in lower case), from Riot's match-v5
+  // through our server. League's client gives only your last 20 (its later pages come from its cache, nothing new).
+  // One call every 6 s at most, marked bg=1 (our server's slow lane), never in champ select or a game; a refusal waits 2
+  // minutes. An account's first load lists every page of its game ids (so the loading line knows the total), then
+  // reads the games newest first; after that each start reads only the newest page(s), down to a game it knows. The
+  // account League has now goes first, then the one Stats shows, then the rest, one at a time. Each game keeps you in
+  // gamesOf's shape plus all ten players ({ n: Riot ID, c, t, l, w }): Riot's puuids aren't League's, so views that
+  // join both key people by Riot ID.
+  const SEASON_AT = { 2026: Date.UTC(2026, 0, 8, 11) }; // the January rank reset (Stats' This season)
+  const seasonFrom = () => { const y = new Date().getFullYear(); return SEASON_AT[y] || Date.UTC(y, 0, 8, 11); }; // ponytail: 8 Jan until Riot's next date is known; add it to SEASON_AT
+  let gst = {}, gstVer = 0, gstWait = 0, gstMs = 6000, gstBusy = false;
+  const gstFresh = new Set(), gstSkip = new Set(), gstScan = new Map(), gstMemo = new Map(); // read its newest games this session; Riot doesn't know it; the newest page being read
+  const gstDb = new Promise((res) => { try { const r = indexedDB.open('premade-games', 1); r.onupgradeneeded = () => r.result.createObjectStore('acct'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch { res(null); } });
+  const gstReady = gstDb.then((db) => db && new Promise((res) => { const q = db.transaction('acct').objectStore('acct').getAll(); q.onsuccess = () => { for (const r of q.result || []) if (r && r.k) gst[r.k] = r; gstVer++; res(); }; q.onerror = () => res(); }))
+    .then(() => { gstReady.ok = true; gstShown(); });
+  function gstSave(r) {
+    gstVer++;
+    gstDb.then((db) => db && db.transaction('acct', 'readwrite').objectStore('acct').put(r, r.k));
+  }
+  function storedOf(k) { // an account's stored games, newest first, in gamesOf's shape
+    const r = gst[k], m = gstMemo.get(k);
+    if (!r) return [];
+    if (m && m.v === gstVer) return m.l;
+    const l = Object.values(r.g).filter(Boolean).map(({ ps, me, ...x }) => x).sort((a, b) => b.at - a.at);
+    gstMemo.set(k, { v: gstVer, l });
+    return l;
+  }
+  const mergeG = (a, b) => { const seen = new Set(); return [...a, ...b].filter((x) => !seen.has(x.id) && seen.add(x.id)).sort((x, y) => y.at - x.at); }; // a's copy of a game wins
+  const histTop = (l) => mergeG(storedOf(myAcct()), l).slice(0, 100); // your last 100 for the helpers: League's 20 and the stored ones (Riot's copy has kill participation)
+  function gstGame(m, u) { // a match-v5 game for player u: gamesOf's shape and the ten players; null for a remake or a game they're not in
+    const v = v4of(m), i = v ? m.info.participants.findIndex((q) => q.puuid === u) : -1;
+    const [x] = i < 0 ? [] : gamesOf({ games: { games: [{ ...v, participants: [v.participants[i]] }] } });
+    return x ? { ...x, me: i, ps: v.participants.map((p, k) => { const w = v.participantIdentities[k].player; return { n: w.gameName ? `${w.gameName}#${w.tagLine || ''}` : '', c: p.championId | 0, t: p.teamId | 0, l: laneOf(v, p), w: !!p.stats.win }; }) } : null;
+  }
+  async function gstGet(host, path) { // as riotGet, in the slow lane and without asking again
+    const r = await fetch(`${serverUrl}/riot/api/${host}${path}${path.includes('?') ? '&' : '?'}bg=1`);
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error('busy');
+    return r.json();
+  }
+  function gstNext() { // the account to load now: League's, the one Stats shows, then the rest
+    const ks = [...new Set([myAcct(), acctOf((shownMine() || {}).n), ...Object.keys(accounts)])];
+    return ks.find((k) => k && accounts[k] && !gstSkip.has(k) && (!gst[k] || !gst[k].done || !gstFresh.has(k)));
+  }
+  async function gstTick() {
+    if (!riotOn) riotCheck();
+    if (gstBusy || !gstReady.ok || !riotOn || Date.now() < gstWait || /^(ReadyCheck|ChampSelect|GameStart|InProgress|Reconnect)$/.test(lcu || '')) return;
+    const k = gstNext(), a = k && accounts[k];
+    if (!a) return;
+    if (!PLATS[a.plat]) return void gstSkip.add(k);
+    gstBusy = true;
+    const r = (gst[k] ||= { k, n: a.n, u: '', ids: [], g: {}, listed: false, done: false, full: false });
+    try {
+      if (!r.u) { r.u = (await riotUp(a)) || ''; if (!r.u) return void gstSkip.add(k); }
+      const reg = PLATS[a.plat][1], by = `/lol/match/v5/matches/by-puuid/${r.u}/ids?count=20&start=`, ok = (l) => (Array.isArray(l) ? l : []).filter((x) => /^[A-Z0-9]{2,6}_\d{5,15}$/.test(x));
+      if (!r.listed) { // the first load: every page of ids
+        const ids = ok(await gstGet(reg, by + r.ids.length)), had = new Set(r.ids);
+        r.ids.push(...ids.filter((x) => !had.has(x)));
+        if (!ids.length) { r.listed = true; gstFresh.add(k); }
+      } else if (!gstFresh.has(k)) { // a start: the newest page(s), down to a game it knows
+        const s = gstScan.get(k) || 0, ids = ok(await gstGet(reg, by + s)), had = new Set(r.ids), fresh = ids.filter((x) => !had.has(x));
+        r.ids.splice(s, 0, ...fresh);
+        if (ids.length && fresh.length === ids.length) gstScan.set(k, s + 20); else gstFresh.add(k);
+      } else { // the games, newest first
+        const id = r.ids.find((x) => !(x in r.g));
+        if (id) r.g[id] = gstGame(await gstGet(reg, `/lol/match/v5/matches/${id}`), r.u) || 0; // 0: a remake, or a game Riot no longer has
+      }
+      r.done = r.listed && r.ids.every((x) => x in r.g);
+      r.full ||= r.done; // the first load is over: no loading line again
+      gstSave(r);
+      if (myHist && k === myAcct()) myHist = histTop(myHist);
+      gstShown(k);
+    } catch { gstWait = Date.now() + 120000; } finally { gstBusy = false; }
+  }
+  function gstShown(k) { // Stats and Profile draw again when the account they show got games
+    const p = shownMine();
+    if (k && (!p || acctOf(p.n) !== k)) return;
+    if (!statsView.hidden) renderStats();
+  }
+  setTimeout(function gstLoop() { gstTick(); setTimeout(gstLoop, gstMs); }, 3000);
+
   // ---- Stats (What's new 203): two tabs, You and Champions, for the account Profile shows (shownMine). Its games are
   // League's client's while League is open, else the ones Profile saved the last time it was, with newer ones from Riot
   // (saveMine keeps them together), so Stats never reads "0 games" with League closed.
   let statsTab = store.get('lpc-stats-tab') === 'champs' ? 'champs' : 'you', lpQ = 'RANKED_SOLO_5x5';
-  const statsHist = () => { const p = shownMine(); return (p && p.games) || myHist || []; };
+  // What's new 261: the stored games too (every game Riot keeps), and the This season / All switch (lpc-stats-range).
+  // statsAll: every game, for the parts that stay on your newest games; statsHist: the switch's games
+  let statsRange = store.get('lpc-stats-range') === 'season' ? 'season' : 'all';
+  const statsAll = () => { const p = shownMine(); return mergeG(p ? storedOf(acctOf(p.n)) : [], (p && p.games) || myHist || []); };
+  const statsHist = () => { const g = statsAll(); return statsRange === 'season' ? g.filter((x) => x.at >= seasonFrom()) : g; };
+  const monthText = (t) => new Date(t).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
+  function statsGames() { // the shown account's games with all ten players, in the switch's range: League's in detail (deep), then the stored ones
+    const p = shownMine(), k = p ? acctOf(p.n) : '', from = statsRange === 'season' ? seasonFrom() : 0, out = new Map(), r = gst[k];
+    for (const [id, d] of Object.entries(deep)) if (d.ps && d.ps[d.me] && acctOf(d.ps[d.me].n) === k && d.at >= from) out.set(id, d);
+    if (r) for (const x of Object.values(r.g)) if (x && x.at >= from && !out.has(String(x.id))) out.set(String(x.id), { at: x.at, q: x.queue, mode: x.mode, me: x.me, ps: x.ps });
+    return [...out.values()];
+  }
+  function renderLoad(p) { // the first load's line: how many of the account's games are in, and how far back
+    const r = p && gst[acctOf(p.n)], el = $('statsLoad'), n = r ? Object.keys(r.g).length : 0, old = p ? storedOf(acctOf(p.n)) : [];
+    el.hidden = !r || r.full;
+    if (el.hidden) return;
+    el.firstChild.textContent = !r.listed ? `Finding your older games on Riot: ${r.ids.length} so far` : `Loading your older games from Riot: ${n} of ${r.ids.length}${old.length ? `, back to ${monthText(old[old.length - 1].at)}` : ''}`;
+    el.querySelector('b').style.width = `${r.listed && r.ids.length ? ((100 * n) / r.ids.length).toFixed(1) : 0}%`;
+  }
   const riftOf = (g) => g.filter((x) => x.mode === 'CLASSIC' && x.len > 0);
   function renderStats() {
     profileData(); // League's games and rank, or Riot's newer games while League is closed
-    const p = shownMine(), g = statsHist();
-    $('statsWho').textContent = p && g.length ? `${p.n} · last ${g.length} games` : '';
-    $('statsNone').hidden = g.length > 0;
+    const p = shownMine(), all = statsAll(), g = statsHist();
+    $('statsWho').textContent = p && all.length ? `${p.n} · ${g.length.toLocaleString('en-US')} game${g.length === 1 ? '' : 's'}${statsRange === 'all' && g.length ? ` since ${monthText(g[g.length - 1].at)}` : ''}` : '';
+    $('statsNone').hidden = all.length > 0;
     $('recapBtn').hidden = !g.length;
+    $('statsRange').hidden = !all.length;
+    renderLoad(p);
     for (const b of statsView.querySelectorAll('.tab[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === statsTab));
+    for (const b of $('statsRange').children) b.setAttribute('aria-selected', String(b.dataset.range === statsRange));
     for (const s of statsView.querySelectorAll('.panel[data-tab]')) s.hidden = !g.length || s.dataset.tab !== statsTab;
     if (!g.length) return;
-    if (statsTab === 'you') { renderForm(g); renderWins(g); renderLaneWeek(); renderRanked(); renderWhen(g); renderHigh(g); renderSwings(); }
-    else { renderMyChamps(g); renderNemeses(); renderDuos(); renderCollection(); patchChanges(); }
+    if (statsTab === 'you') { renderForm(all); renderWins(all); renderLaneWeek(); renderRanked(); renderWhen(g); renderHigh(g); renderSwings(); }
+    else { renderMyChamps(g); renderNemeses(); renderDuos(); renderCollection(g); patchChanges(); }
   }
   for (const b of statsView.querySelectorAll('.tab[data-tab]')) b.addEventListener('click', () => { statsTab = b.dataset.tab; store.set('lpc-stats-tab', statsTab); renderStats(); });
+  for (const b of $('statsRange').children) b.addEventListener('click', () => { statsRange = b.dataset.range; store.set('lpc-stats-range', statsRange); $('recapBox').hidden = true; renderStats(); });
   const dayText = (t) => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' });
 
   // 1. Your last 20 games on Summoner's Rift: five numbers, each with a line of the 20 (oldest on the left, the dashed
@@ -17442,11 +17556,11 @@ dialog.wizard { transform: scale(var(--from)); }
       const tl = await lcuGet(`/lol-match-history/v1/game-timelines/${x.id}`), h = load('lpc-habits', {});
       if (!goodTl(tl)) continue; // asked again next time
       h[x.id] = [x.win, ...habitsOf(tl, x.pid)];
-      const keep = new Set(riftOf(statsHist()).slice(0, 100).map((y) => String(y.id)));
+      const keep = new Set(riftOf(statsAll()).slice(0, 100).map((y) => String(y.id)));
       store.set('lpc-habits', JSON.stringify(Object.fromEntries(Object.entries(h).filter(([k]) => keep.has(k)))));
     }
     habitsBusy = false;
-    if (!statsView.hidden && statsTab === 'you') renderWins(statsHist());
+    if (!statsView.hidden && statsTab === 'you') renderWins(statsAll());
   }
   function renderWins(all) {
     const g = riftOf(all).slice(0, 100), h = load('lpc-habits', {}), todo = g.filter((x) => !h[x.id] && x.pid && !habitsTried.has(x.id));
@@ -17603,7 +17717,7 @@ dialog.wizard { transform: scale(var(--from)); }
   // comebacks and throws: games won from 1,000 gold or more behind at 15 minutes, and lost from as far ahead, from the
   // timelines of your games in detail (deep); the biggest 3 of each
   function renderSwings() {
-    const hist = new Map(statsHist().map((x) => [x.id, x])), sw = Object.entries(deep).map(([id, g]) => [hist.get(+id), g.tl && g.tl.g15]).filter(([x, g15]) => x && x.mode === 'CLASSIC' && Number.isFinite(g15));
+    const hist = new Map(statsAll().map((x) => [x.id, x])), sw = Object.entries(deep).map(([id, g]) => [hist.get(+id), g.tl && g.tl.g15]).filter(([x, g15]) => x && x.mode === 'CLASSIC' && Number.isFinite(g15));
     const back = sw.filter(([x, g15]) => x.win && g15 <= -1000).sort((a, b) => a[1] - b[1]).slice(0, 3), lost = sw.filter(([x, g15]) => !x.win && g15 >= 1000).sort((a, b) => b[1] - a[1]).slice(0, 3);
     const key = JSON.stringify([ddVersion, sw.length, back, lost].flat(2).map((v) => (v && v.id) || v));
     if ($('comebacks').dataset.key === key) return;
@@ -17670,11 +17784,11 @@ dialog.wizard { transform: scale(var(--from)); }
   }
   // season recap: your last 100 games on a picture to save and share
   const gameScore = (v) => (v.win ? 1.5 : 1) * ((v.k + v.a) / Math.max(1, v.d)) + v.k / 10;
-  function playedWith() { // the teammates in most of your games in detail
+  function playedWith(gs = myGames()) { // the teammates in most of your games in detail
     const st = new Map();
-    for (const g of myGames()) {
+    for (const g of gs) {
       const m = g.ps[g.me];
-      for (const p of g.ps) if (p !== m && p.t === m.t && p.u) { const s = st.get(p.u) || { u: p.u, n: 0, w: 0, name: p.n }; s.n++; s.w += m.w; s.name = p.n || s.name; st.set(p.u, s); }
+      for (const p of g.ps) if (p !== m && p.t === m.t && whoOf(p)) { const k = whoOf(p), s = st.get(k) || { u: k, n: 0, w: 0, name: p.n }; s.n++; s.w += m.w; s.name = p.n || s.name; st.set(k, s); }
     }
     return [...st.values()].filter((s) => s.n >= 2 && s.name).sort((a, b) => b.n - a.n);
   }
@@ -17684,7 +17798,7 @@ dialog.wizard { transform: scale(var(--from)); }
     if (!g.length) return notify('Your games are still loading.', true);
     const by = new Map();
     for (const v of g) { const s = by.get(v.champ) || { c: v.champ, n: 0, w: 0 }; s.n++; s.w += v.win; by.set(v.champ, s); }
-    const top = [...by.values()].sort((a, b) => b.n - a.n).slice(0, 3), best = g.slice().sort((a, b) => gameScore(b) - gameScore(a))[0], pals = playedWith().slice(0, 3);
+    const top = [...by.values()].sort((a, b) => b.n - a.n).slice(0, 3), best = g.slice().sort((a, b) => gameScore(b) - gameScore(a))[0], pals = playedWith(statsGames()).slice(0, 3);
     const lanes = new Map();
     for (const v of g) if (v.lane) lanes.set(v.lane, (lanes.get(v.lane) || 0) + 1);
     const role = [...lanes].sort((a, b) => b[1] - a[1])[0], w = g.filter((v) => v.win).length;
@@ -17704,7 +17818,7 @@ dialog.wizard { transform: scale(var(--from)); }
     const text = (t, px, py, font, color, align = 'left') => { x.font = font; x.fillStyle = color; x.textAlign = align; x.fillText(t, px, py); };
     const head = (t, py) => { text(t.toUpperCase(), 40, py, `600 14px ${body}`, gold); x.fillStyle = look.line; x.fillRect(40, py + 8, W - 80, 1); };
     text('SEASON RECAP', W / 2, 70, `700 34px ${display}`, gold, 'center');
-    text(`${who ? who.n.split('#')[0] + ' · ' : ''}your last ${g.length} games`, W / 2, 100, `400 16px ${body}`, muted, 'center');
+    text(`${who ? who.n.split('#')[0] + ' · ' : ''}${statsRange === 'season' ? `this season, ${g.length} games` : `${g.length} games since ${monthText(g[g.length - 1].at)}`}`, W / 2, 100, `400 16px ${body}`, muted, 'center');
     text(`${w}W ${g.length - w}L`, W / 2, 170, `700 46px ${display}`, fg, 'center');
     text(`${Math.round((100 * w) / g.length)}% won · ${Math.round(g.reduce((n, v) => n + v.len, 0) / 3600)} hours played`, W / 2, 202, `400 18px ${body}`, muted, 'center');
     head('Top champions', 250);
@@ -18916,6 +19030,7 @@ dialog.wizard { transform: scale(var(--from)); }
     Object.assign(m, { busy: true, note: have.some(ok) ? 'Loading older games…' : 'Loading games…' });
     renderProfile();
     try {
+      if (!proOther) add(storedOf(acctOf(p.n))); // yours: the stored games first, with no call (What's new 261)
       for (let i = 0; i < 5 && short() && moreFrom(p, m, q) === 'lcu'; i++) { // up to 100 games for a queue's tab
         m.lcu ??= lol;
         const h = await lcuGet(`/lol-match-history/v1/products/lol/${me0 && p.u === me0.puuid ? 'current-summoner' : p.u}/matches?begIndex=${m.lcu}&endIndex=${m.lcu + 19}`);
@@ -20006,13 +20121,14 @@ dialog.wizard { transform: scale(var(--from)); }
   }
   const wlOf = (w, n) => { const k = Math.min(16, n), ww = Math.round((k * w) / n); return [...Array(ww).fill(true), ...Array(k - ww).fill(false)]; }; // up to 16 blocks, wins first
   function renderNemeses() {
-    const n = nemeses().slice(0, 5), a = allies().slice(0, 5), wait = Object.keys(deep).length < 10 ? 'Reading your games: this fills in while League is open.' : '';
+    const gs = statsGames(), n = nemeses(gs).slice(0, 5), a = allies(gs).slice(0, 5), wait = gs.length < 10 ? 'Reading your games: this fills in while League is open.' : '';
     $('nemeses').replaceChildren(...(n.length ? n.map((s) => nRow(s.c, champName(s.c), `${s.n - s.l}W ${s.l}L · ${pct((s.n - s.l) / s.n)}`, wlOf(s.n - s.l, s.n))) : [hintP(wait || 'No champion beats you most of the time.')]));
     $('allies').replaceChildren(...(a.length ? a.map((s) => nRow(s.c, champName(s.c), `${s.w}W ${s.n - s.w}L · ${pct(s.w / s.n)}`, wlOf(s.w, s.n))) : [hintP(wait || 'Not enough games with the same teammates’ champions yet.')]));
   }
-  function renderCollection() {
+  function renderCollection(g) { // on All, every champion you played (kept, with your mastery) and in all your stored games; on This season, those games' only
     ddSoon();
-    const all = [...new Set(Object.values(ddChamp))].sort((a, b) => a.name.localeCompare(b.name)), played = new Set(coll.played || []), won = new Set(coll.won || []);
+    const season = statsRange === 'season', all = [...new Set(Object.values(ddChamp))].sort((a, b) => a.name.localeCompare(b.name));
+    const played = new Set([...(season ? [] : coll.played || []), ...g.map((x) => x.champ)]), won = new Set([...(season ? [] : coll.won || []), ...g.filter((x) => x.win).map((x) => x.champ)]);
     $('collNote').textContent = !all.length ? 'Loading the champions…' : `Played ${all.filter((c) => played.has(+c.key)).length} of ${all.length} · won with ${all.filter((c) => won.has(+c.key)).length}`;
     $('collection').replaceChildren(...all.map((c) => {
       const img = new Image(), st = won.has(+c.key) ? 'won' : played.has(+c.key) ? 'played' : 'none';
@@ -20450,13 +20566,14 @@ dialog.wizard { transform: scale(var(--from)); }
   });
   // Duo and party picks: each teammate in 3 or more of your Summoner's Rift games in detail, your record together and
   // the champion pairs and roles that won most for you two (2 games or more); then the groups of them you played in
-  function duoPicks() {
-    const games = myGames().filter((g) => g.mode === 'CLASSIC'), mates = new Map(), team = (g) => { const m = g.ps[g.me]; return [m, g.ps.filter((p) => p !== m && p.t === m.t && p.u)]; };
-    for (const g of games) { const [m, ps] = team(g); for (const p of ps) { const f = mates.get(p.u) || { u: p.u, name: p.n, l: [] }; f.l.push([m, p]); f.name = p.n || f.name; mates.set(p.u, f); } }
+  const whoOf = (p) => acctOf(p.n) || p.u; // a player in League's games (deep) and Riot's (stored) alike: by Riot ID, as their puuids differ
+  function duoPicks(gs = myGames()) {
+    const games = gs.filter((g) => g.mode === 'CLASSIC'), mates = new Map(), team = (g) => { const m = g.ps[g.me]; return [m, g.ps.filter((p) => p !== m && p.t === m.t && whoOf(p))]; };
+    for (const g of games) { const [m, ps] = team(g); for (const p of ps) { const k = whoOf(p), f = mates.get(k) || { u: k, name: p.n, l: [] }; f.l.push([m, p]); f.name = p.n || f.name; mates.set(k, f); } }
     const best = (l) => [...l.reduce((mp, [k, w]) => { const v = mp.get(k) || [0, 0]; v[0]++; v[1] += +w; return mp.set(k, v); }, new Map())].filter(([, [n]]) => n >= 2).sort((a, b) => adj(b[1][1], b[1][0], 4) - adj(a[1][1], a[1][0], 4));
     const pals = [...mates.values()].filter((f) => f.l.length >= 3 && f.name).sort((a, b) => b.l.length - a.l.length).slice(0, 6), groups = new Map();
     for (const g of games) {
-      const [m, ps] = team(g), with_ = pals.filter((f) => ps.some((p) => p.u === f.u)); // in the order of most games
+      const [m, ps] = team(g), with_ = pals.filter((f) => ps.some((p) => whoOf(p) === f.u)); // in the order of most games
       if (with_.length < 2) continue;
       const k = with_.map((f) => f.u).join(' '), x = groups.get(k) || { names: with_.map((f) => f.name), l: [] };
       x.l.push(m);
@@ -20466,7 +20583,7 @@ dialog.wizard { transform: scale(var(--from)); }
       groups: [...groups.values()].filter((x) => x.l.length >= 2).sort((a, b) => b.l.length - a.l.length).slice(0, 4).map((x) => ({ ...x, w: x.l.filter((m) => m.w).length, mine: best(x.l.map((m) => [m.c, m.w]))[0] })) };
   }
   function renderDuos() { // each friend: games together, your record, and the champion pair that won most for you two
-    const d = duoPicks(), short = (n) => String(n).split('#')[0];
+    const gs = statsGames(), d = duoPicks(gs), short = (n) => String(n).split('#')[0];
     $('duos').replaceChildren(...(d.pals.length ? d.pals.map((f) => {
       const row = nRow(null, short(f.name), `${plural(f.l.length, 'game')} together · ${pct(f.w / f.l.length)}`), bp = f.champs[0];
       if (bp) {
@@ -20476,7 +20593,7 @@ dialog.wizard { transform: scale(var(--from)); }
         row.append(s);
       }
       return row;
-    }) : [hintP(Object.keys(deep).length < 10 ? 'Reading your games: this fills in while League is open.' : 'Nobody was on your team in three of your games yet.')]));
+    }) : [hintP(gs.length < 10 ? 'Reading your games: this fills in while League is open.' : 'Nobody was on your team in three of your games yet.')]));
   }
   // Champion pool: each champion in your last 100 games on Summoner's Rift, in the role you play it most: keep it (you
   // win with it: 3 games or more, pulled toward 50%), practice it (S or A tier there in high elo, but you don't win
@@ -22996,6 +23113,12 @@ dialog.wizard { transform: scale(var(--from)); }
   // ---- what's new in each update: once after it comes out (for those who had the app before), and from Settings or
   // the version in the status bar any time
   const NEWS = [
+    [261, 'December 2: Stats counts every game Riot keeps', [
+      'League’s client only ever gave Premade your last 20 games. Premade now loads every game Riot keeps for each of your accounts, about 2 years back, in the background while it’s open, and keeps them on your PC. It stops in champ select and games, and after the first load it only asks for your new games.',
+      'Stats opens on All, with a This season button (since the January rank reset), and says how many games and from when. While the first load runs, a line shows how far it got.',
+      'When you win, Highlights, Your champions, In your lane and on your team, With your friends, your collection and the recap follow the switch.',
+      'The pick helper and the other helpers count your last 100 games again, and Show more games on Profile shows the loaded games first.',
+    ]],
     [260, 'December 1: the pick helper’s Meta tab is gone', [
       'In champ select, the pick helper ranks by Matchups or Balanced. Meta ranked champions only by their high elo win rate in your role, whatever the draft. Matchups ranks by how each champion does in high elo games with your team and against theirs, plus what your team lacks and your games with your duo. If you had Meta picked, you’re on Matchups now.',
     ]],
@@ -24421,6 +24544,8 @@ dialog.wizard { transform: scale(var(--from)); }
         'Your last game, on Game, once a game ends: press your own side of your lane. Every game report has it too.', '#postBox', 'app'],
     ]],
     ['League: Stats', 'How you play, in two tabs: You and Champions, for the account Profile shows, also with League closed.', [
+      ['Your whole history', 'Every game Riot keeps for each of your accounts (about 2 years), loaded in the background while Premade is open and kept on your PC; it stops in champ select and games. Stats counts them all with This season (since the January rank reset) or All, and the pick helper counts your last 100 again.',
+        'Stats: This season or All, next to Make my recap.', '#statsRange', 'app'],
       ['Your last 20 games', 'KDA, CS a minute, vision score, kill participation and deaths in your last 20 games on Summoner’s Rift, each with a line of the 20 and the change in your last 5.',
         'Stats, You. With League closed it uses the games from the last time League was open and newer ones from Riot.', '#h-form', 'app'],
       ['What wins for you', 'From your last 100 games on Summoner’s Rift: how often you win with and without a habit (no deaths before 10:00, a Control Ward before 10:00, a first back worth 1,300 gold, 70 CS at 10:00), only habits with 20 games each way and a gap of 5 points or more, biggest first.', 'Stats, You, under Your last 20 games.', '#h-wins', 'app'],
@@ -24430,7 +24555,7 @@ dialog.wizard { transform: scale(var(--from)); }
         'Stats, You.', '#h-when', 'app'],
       ['Highlights', 'Your pentakill, most kills, best KDA, most damage and longest win streak in your last 100 games, and the games you won from 1,000 gold behind at 15 minutes or lost from 1,000 ahead. Click one for its report.',
         'Stats, You.', '#h-high', 'app'],
-      ['Season recap', 'Your last 100 games on one picture to save and share: your record, top champions, best game and who you played with most.', 'Stats: Make my recap.', '#recapBtn', 'app'],
+      ['Season recap', 'This season’s games or all of them on one picture to save and share: your record, top champions, best game and who you played with most.', 'Stats: Make my recap.', '#recapBtn', 'app'],
       ['Your champions', 'One table of the champions in your last 100 games: games, win rate, KDA and CS a minute, your best in gold, and whether to keep, practice or drop each one from your games and the high elo tiers in its role.',
         'Stats, Champions. Click a champion for its page.', '#h-mychamps', 'app'],
       ['Champion pages', 'Your runes, build, skill order, matchups and notes on each champion, and how it does in high elo (or Emerald and Diamond) in each role.', 'Stats, Champions: pick a champion. Champions in the tier list open their page too.', '#h-mychamps', 'app'],
@@ -24724,6 +24849,7 @@ dialog.wizard { transform: scale(var(--from)); }
     augCards: () => augs && !augs.may && { names: augs.cards.map((c) => c && c.name), box: augs.box }, mayhem: () => mayhem(), mayRate, mayBox, mayBuild, buyNext, mayState: () => augs && augs.may && { owed: augs.owed, reads: augs.reads, cards: augs.cards.length, click: augs.click }, mayPicks: () => myPicks(), augMatch, augTierOf, // TFT's augment cards and Mayhem ratings
     deep: () => deep, fame: () => fame, coll: () => coll, accounts: () => accounts, patchPop, notes: () => notes, nemeses, allies, buildOf, skillText, myRunesOf, metIn,
     premade: () => [...premade].map(([u, l]) => [u, l.map(([b, n]) => [b.puuid, n])]), clash: () => clash, patchDiff: () => patchDiff, statsTab: () => statsTab, hist: () => myHist,
+    gst: () => Object.fromEntries(Object.entries(gst).map(([k, r]) => [k, { ids: r.ids.length, g: Object.keys(r.g).length, done: r.done, full: r.full }])), gstPace: (ms) => { gstMs = ms; gstWait = 0; }, // What's new 261: the stored games, and their pace (and no wait) for the test
     // reads your games in detail now, instead of one every 1.5 s
     crawlAll: async () => { for (let i = 0; i < 400; i++) { if (crawling) { await sleep(20); continue; } crawlAt = -Infinity; if (!(await crawl())) break; } return Object.keys(deep).length; },
     patchNow: () => { patchAt = -Infinity; return patchTick(); }, extras: () => extras, // League's version asked now, not in a minute

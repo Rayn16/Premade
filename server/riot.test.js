@@ -246,6 +246,15 @@ const counted = async (n) => { // the summary once n games are counted and nothi
   assert.deepEqual(codes, [...Array(60).fill(200), 429]);
   assert.equal((await get(`/riot/api/kr/lol/summoner/v4/summoners/by-puuid/${P('k')}`, { 'cf-connecting-ip': '198.51.100.8' })).status, 200, 'someone else still can');
 
+  // the slow lane: a page's background loading (bg=1) stops at 40 calls on a host in 2 minutes, while other lookups
+  // still get theirs; bg never reaches Riot
+  const oc = `/riot/api/oc1/lol/summoner/v4/summoners/by-puuid/${P('o')}`, bgIp = { 'cf-connecting-ip': '198.51.100.9' };
+  codes = [];
+  for (let i = 0; i < 41; i++) { codes.push((await get(oc + '?bg=1', bgIp)).status === 429); await sleep(80); } // Riot's 404 for this player passes through
+  assert.deepEqual(codes, [...Array(40).fill(false), true], 'bg refused at 40 calls in the window');
+  assert.equal(calls.filter((c) => c.host === 'oc1' && c.q.includes('bg')).length, 0, 'bg is not passed to Riot');
+  assert.equal((await get(oc, { 'cf-connecting-ip': '198.51.100.10' })).status, 404, 'a normal lookup still goes through');
+
   // when Riot says to wait, the server waits too
   slowDown = true;
   const jp = `/riot/api/jp1/lol/summoner/v4/summoners/by-puuid/${P('j')}`;

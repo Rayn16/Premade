@@ -816,14 +816,15 @@ export class Riot extends DurableObject {
     return out;
   }
   // a player lookup's call, passed through as Riot answers it: only the calls in LOOKUPS, 60 every 2 minutes from
-  // one address, and while our key has room (90 every 2 minutes for each region)
+  // one address, and while our key has room (90 every 2 minutes for each region; 40 for a page's background loading,
+  // bg=1, so it never takes the room of the high elo crawl's 50 or of lookups someone is waiting on)
   async lookup(host, path, q, ip, cors) {
     const rule = (host in REGION || REGIONS.has(host)) && !/\.\.|%2e|%2f|%5c|\\/i.test(path) && LOOKUPS.find(([re, regional]) => re.test(path) && regional === REGIONS.has(host));
     if (!rule) return new Response('Not a lookup this server makes', { status: 404, headers: cors });
     const qs = new URLSearchParams();
     for (const [k, v] of q) if (rule[2].includes(k) && /^[A-Za-z0-9_]{1,12}$/.test(v)) qs.set(k, k === 'count' ? String(Math.max(1, Math.min(20, +v || 1))) : v);
     const now = Date.now(), mine = (this.ips.get(ip) || []).filter((t) => now - t < 120000);
-    if (mine.length >= 60 || !this.room(host, 90)) return new Response('Too many lookups for now', { status: 429, headers: { ...cors, 'retry-after': '30' } });
+    if (mine.length >= 60 || !this.room(host, q.get('bg') === '1' ? 40 : 90)) return new Response('Too many lookups for now', { status: 429, headers: { ...cors, 'retry-after': '30' } });
     this.ips.set(ip, [...mine, now]);
     if (this.ips.size > 500) for (const [k, t] of this.ips) if (now - t[t.length - 1] > 120000) this.ips.delete(k);
     const r = await this.riot(host, path + (qs.size ? '?' + qs : '')), headers = { ...cors, 'content-type': 'application/json', 'cache-control': `private, max-age=${/\/matches\/[A-Z]/.test(path) ? 86400 : 60}` };
