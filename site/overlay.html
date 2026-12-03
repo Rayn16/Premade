@@ -270,6 +270,7 @@ body:not(.full) #call, body:not(.full) #ghosts { display: none; }
 .strip button .by { position: absolute; right: 1px; bottom: 1px; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; border: 1px solid #0ac8b9; background: #0a1428; color: #f0e6d2; display: grid; place-items: center; font: 700 8px/1 Georgia, serif; }
 /* What's new 230: a timer Premade started from your screen has a gold A; "Whose Flash?" with the faces it could be */
 .strip button .by.auto { border-color: #c8aa6e; color: #c8aa6e; }
+.strip button .by.chat { border-color: #60acf0; color: #60acf0; } /* started by a chat ping, League chat's blue (What's new 262) */
 .strip .mates { display: grid; gap: 4px; padding-top: 4px; border-top: 1px solid var(--gold-line); } /* What's new 242: friends with Premade, under the enemies */
 .strip .mates .srow { justify-content: flex-start; }
 .strip .mates .sface { border-color: #f0e6d2; }
@@ -981,8 +982,9 @@ button { -webkit-app-region: no-drag; margin-left: 8px; padding: 3px 10px; borde
         const b = Object.assign(document.createElement('button'), { type: 'button' }), left = Math.max(0, +x.left | 0);
         b.dataset.take = '';
         b.setAttribute('aria-label', `${r.name}’s ${x.name}${left ? `, ${mss(left)} left` : ', ready'}`);
-        b.append(Object.assign(new Image(), { src: x.icon, alt: '' }), ...(left ? [sp('left', mss(left))] : []), ...(left && x.by ? [sp(x.auto ? 'by auto' : 'by', String(x.by).slice(0, 1))] : []));
+        b.append(Object.assign(new Image(), { src: x.icon, alt: '' }), ...(left ? [sp('left', mss(left))] : []), ...(left && x.by ? [sp(x.auto ? 'by auto' : x.chat >= 0 ? 'by chat' : 'by', String(x.by).slice(0, 1))] : []));
         if (left && x.auto) b.title = 'Premade saw it on your screen. Click to turn it off';
+        else if (left && x.chat >= 0) b.title = `${x.who && x.who !== '?' ? String(x.who).slice(0, 20) : 'A teammate'} pinged it in chat at ${[Math.floor(x.chat / 60), x.chat % 60].map((n) => String(n | 0).padStart(2, '0')).join(':')}. Click to turn it off`;
         b.onclick = () => api.overlayProg && api.overlayProg({ id: 'strip', go: x.k });
         row.append(b);
       }
