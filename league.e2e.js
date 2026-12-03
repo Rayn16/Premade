@@ -637,7 +637,7 @@ const leagueData = (over = {}) => ({
         [`/euw1/lol/league/v4/entries/by-puuid/${BOB}`]: [],
         [`/euw1/lol/champion-mastery/v4/champion-masteries/by-puuid/${ANA}/top?count=5`]: [{ championId: 103, championLevel: 12, championPoints: 251000 }, { championId: 99, championLevel: 40, championPoints: 1200000 }],
         [`/euw1/lol/champion-mastery/v4/champion-masteries/by-puuid/${BOB}/top?count=5`]: [],
-        [`/euw1/lol/spectator/v5/active-games/by-summoner/${ANA}`]: { gameQueueConfigId: 420, gameStartTime: Date.now() - 5.5 * 60000, participants: [{ puuid: ANA, riotId: 'Ana B#EUW', championId: 103, teamId: 100 },
+        [`/euw1/lol/spectator/v5/active-games/by-summoner/${ANA}`]: { gameQueueConfigId: 420, gameStartTime: Date.now() - 5.5 * 60000, participants: [{ puuid: ANA, riotId: 'Ana B#EUW', championId: 103, teamId: 100, spell1Id: 4, spell2Id: 14, perks: { perkIds: [8112], perkSubStyle: 8300 } },
           { puuid: BOB, riotId: 'Bob#EUW', championId: 86, teamId: 200 }, { puuid: null, riotId: null, championId: 99, teamId: 100 }] }, // the last one in streamer mode
         [`/europe/lol/match/v5/matches/by-puuid/${ANA}/ids?count=10`]: ['EUW1_7000000001', 'EUW1_7000000002', 'EUW1_7000000003', '../oops'],
         [`/europe/lol/match/v5/matches/by-puuid/${BOB}/ids?count=10`]: [],
@@ -716,10 +716,14 @@ const leagueData = (over = {}) => ({
       assert(await page.locator('#proGames > li:first-child .report .pside[data-me]').count() === 1, 'Ana marked in it');
       assert(!riotCalls.some((c) => c.includes('oops')), 'only real match ids asked for');
       assert.strictEqual(riotCalls.length, 15, `Nobody, Busy (asked again after a second), Ana in 10 calls (her server from Riot), Bob's rank in her game and her game for the report, nothing twice: ${riotCalls.join(' ')}`);
-      // her game right now: her team first, everyone's rank, the name hidden for streamer mode
-      const liveRows = () => page.$$eval('#proLiveRows tr', (trs) => trs.map((tr) => [tr.dataset.team, tr.hasAttribute('data-me'), tr.innerText.replace(/\s+/g, ' ').trim()]));
-      await wait(page, () => /Unranked/.test(document.getElementById('proLiveRows').textContent), null, 'Bob’s rank in her game');
-      assert.deepStrictEqual(await liveRows(), [['ally', true, 'Ana B#EUW Ahri Emerald III · 12 LP · 53% of 75'], ['ally', false, 'Name hidden (streamer mode) Lux'], ['enemy', false, 'Bob#EUW Garen Unranked']]);
+      // her game right now (What's new 263): two team columns of strips, her team first, everyone's rank with one of
+      // Riot's tags, the name hidden for streamer mode, art and spells
+      const liveRows = () => page.$$eval('#proLiveTeams .lstrip', (l) => l.map((d) => [d.closest('.lteam').dataset.team, d.hasAttribute('data-me'), !!d.querySelector('.plink'), d.innerText.replace(/\s+/g, ' ').trim()]));
+      await wait(page, () => /Unranked/.test(document.getElementById('proLiveTeams').textContent), null, 'Bob’s rank in her game');
+      assert.deepStrictEqual(await liveRows(), [['ally', true, false, 'Ana B Ahri Hot streak Emerald III · 12 LP 53% of 75'], ['ally', false, false, 'Name hidden (streamer mode) Lux'], ['enemy', false, true, 'Bob Garen Unranked']]);
+      assert.deepStrictEqual(await texts(page, '#proLiveTeams .lthead'), ['Your team', 'Their team'], 'no average with nobody ranked on theirs');
+      assert.deepStrictEqual(await page.$$eval('#proLiveTeams .lstrip[data-me] img', (l) => l.map((i) => i.src.split('/').slice(-1)[0])), ['Ahri_0.jpg', '8112.png', 'SummonerFlash.png', 'SummonerDot.png', 'TFT_Regalia_Emerald.png'], 'her art, keystone, spells and emblem');
+      assert(await page.locator('#proLiveRows, #proLiveAvg, #proRoom').count() === 0, 'no table, average sentence or Voice room button');
       // older games, from Riot: the next page, without the game already listed, 10 lookups a second at most; the open
       // report stays open
       await page.click('#proMore');
@@ -741,7 +745,7 @@ const leagueData = (over = {}) => ({
       await page.click('#proQueues [data-q="all"]');
       await wait(page, () => document.getElementById('h-proform').textContent === 'Last 20 games' && document.querySelectorAll('#proGames > li').length === 20 && !document.getElementById('proMore').hidden, null, 'all her games');
       // someone else from her game: Bob, not in a game and unranked
-      await page.click('#proLiveRows .plink');
+      await page.click('#proLiveTeams .plink');
       await wait(page, () => document.getElementById('proName').textContent === 'Bob' && !document.getElementById('proBack').hidden, null, 'Bob’s profile');
       assert.strictEqual(await text(page, '#proStatus'), 'Not in a game right now');
       assert.strictEqual(await text(page, '#proGames'), 'No recent games.');
@@ -769,8 +773,31 @@ const leagueData = (over = {}) => ({
       await openPage(page, 'profile');
       await wait(page, () => window.lpc && document.getElementById('proName').textContent === 'Ana B', null, 'Ana kept');
 
-      await until(() => riotCalls.length === before + 10, 'Ana updated from Riot, with Bob’s rank in her game');
+      await until(() => riotCalls.length === before + 9, 'Ana updated from Riot, with Bob’s rank in her game');
+      assert(!riotCalls.slice(before).some((c) => c.includes('by-riot-id')), 'no Riot ID lookup: her puuid is known (What’s new 263)');
       await wait(page, () => /^In game as Ahri/.test(document.getElementById('proStatus').textContent), null, 'and in a game');
+      // Refresh (What's new 263) beside ⋯, not in it: Riot again, her new game on top, her game's other ranks not asked again
+      assert(await page.locator('#proRefresh').isVisible() && await page.locator('#proMenu .cmenu #proRefresh').count() === 0, 'Refresh beside the ⋯ menu');
+      assert.strictEqual(await page.getAttribute('#proMenu > summary', 'aria-label'), 'More: compare, accounts');
+      RIOT[`/europe/lol/match/v5/matches/by-puuid/${ANA}/ids?count=10`] = ['EUW1_7000000000', 'EUW1_7000000001', 'EUW1_7000000002', 'EUW1_7000000003'];
+      RIOT['/europe/lol/match/v5/matches/EUW1_7000000000'] = match5(7000000000, 99, false);
+      const games0 = await page.$$eval('#proGames > li', (l) => l.length), b4 = riotCalls.length;
+      await page.click('#proRefresh');
+      await wait(page, (n) => document.querySelectorAll('#proGames > li').length === n + 1 && !document.getElementById('proRefresh').disabled, games0, 'her new game');
+      assert.strictEqual(await page.$eval('#proGames > li:first-child .gres', (e) => e.textContent), 'Defeat', 'the new game on top');
+      assert(!riotCalls.slice(b4).some((c) => c.includes('by-riot-id') || c.includes(BOB)), `no Riot ID lookup, no ranks of her game again: ${riotCalls.slice(b4).join(' ')}`);
+      // Show off: only the title row, on every profile, kept after a reload, no ranks asked; on brings the strips back
+      await page.click('#proLiveOn');
+      assert(await page.getAttribute('#proLiveOn', 'aria-checked') === 'false' && await page.locator('#proLiveBox').isVisible() && await page.locator('#proLiveTeams').isHidden(), 'only the title row');
+      const b5 = riotCalls.length;
+      await page.reload();
+      await openPage(page, 'profile');
+      await wait(page, () => window.lpc && /^In game as Ahri/.test(document.getElementById('proStatus').textContent), null, 'in a game after a reload');
+      assert(await page.getAttribute('#proLiveOn', 'aria-checked') === 'false' && await page.locator('#proLiveTeams').isHidden(), 'still off after a reload');
+      assert(!riotCalls.slice(b5).some((c) => c.includes(BOB)), 'no ranks asked while off');
+      await page.click('#proLiveOn');
+      await wait(page, () => /Unranked/.test(document.getElementById('proLiveTeams').textContent), null, 'on again: Bob’s rank');
+      assert.strictEqual(await page.getAttribute('#proLiveOn', 'aria-checked'), 'true');
       assert.match(await text(page, '#proNote'), /^As of /);
       await page.click('#proMenu > summary'); // Not you? is in the ⋯ menu
       await page.click('#proForget');
@@ -1002,9 +1029,17 @@ const leagueData = (over = {}) => ({
     // his game, from Riot (League's client doesn't say): him marked with his rank from League's client, his
     // opponent's from Riot, as League's client doesn't know Riot's puuids
     assert.match(await text(pc, '#proStatus'), /^In game as Caitlyn · Ranked Solo\/Duo · \d+ min$/);
-    await wait(pc, () => /Silver I/.test(document.getElementById('proLiveRows').textContent), null, 'his opponent’s rank');
-    assert.deepStrictEqual(await pc.$$eval('#proLiveRows tr', (trs) => trs.map((tr) => [tr.dataset.team, tr.hasAttribute('data-me'), !!tr.querySelector('.plink'), tr.innerText.replace(/\s+/g, ' ').trim()])),
-      [['ally', true, false, 'Sniper#EUW Caitlyn Gold II · 45 LP · 55% of 55'], ['enemy', false, true, 'Foe#EUW Garen Silver I · 50 LP · 50% of 20']]);
+    await wait(pc, () => /Silver I/.test(document.getElementById('proLiveTeams').textContent), null, 'his opponent’s rank');
+    assert.deepStrictEqual(await pc.$$eval('#proLiveTeams .lstrip', (l) => l.map((d) => [d.closest('.lteam').dataset.team, d.hasAttribute('data-me'), !!d.querySelector('.plink'), d.innerText.replace(/\s+/g, ' ').trim()])),
+      [['ally', true, false, 'Sniper Caitlyn Gold II · 45 LP 55% of 55'], ['enemy', false, true, 'Foe Garen Silver I · 50 LP 50% of 20']]);
+    assert.deepStrictEqual(await texts(pc, '#proLiveTeams .lthead'), ['Sniper’s team Gold II average · favored by about 3 divisions', 'Their team Silver I average'], 'each team’s average, the favored one by how much');
+    // Refresh on someone you looked up: League's client and Riot asked again, quietly; his opponent's rank not again
+    const rf = riotAsked.length, rfL = callsTo(/\/lol-ranked\/v1\/ranked-stats\//).length;
+    await pc.click('#proRefresh');
+    await wait(pc, () => !document.getElementById('proRefresh').disabled && document.getElementById('proName').textContent === 'Sniper', null, 'Sniper refreshed');
+    await until(() => callsTo(/\/lol-ranked\/v1\/ranked-stats\//).length > rfL && riotAsked.slice(rf).includes(`/euw1/lol/spectator/v5/active-games/by-summoner/${SNIPER}`), 'his rank and game asked again');
+    assert(!riotAsked.slice(rf).some((k) => k.includes(FOE) || k.includes('by-riot-id')), `no opponent rank or Riot ID lookup again: ${riotAsked.slice(rf)}`);
+    assert.strictEqual(await text(pc, '#proFindNote'), '', 'quiet');
     assert(!callsTo(/\/lol-ranked\/v1\/ranked-stats\/riot-/).length && await pc.locator('#profileBtn').isHidden(), 'no ranks asked of League’s client with Riot’s puuids, and no Share');
     await pc.click('#proBack');
     await wait(pc, () => document.getElementById('proName').textContent === 'Rayan', null, 'back to you');
@@ -1013,7 +1048,7 @@ const leagueData = (over = {}) => ({
     await wait(pc, () => document.getElementById('h-proform').textContent === 'Last 20 Solo/Duo games', null, 'your Solo/Duo games');
     await pc.click('#proQueues [data-q="flex"]');
     await wait(pc, () => document.getElementById('h-proform').textContent === 'Recent Flex games' && document.getElementById('proGames').textContent === 'No recent Flex games.' && document.getElementById('proMoreBar').hidden, null, 'no Flex games');
-    assert.deepStrictEqual(asked().slice(6), [`/europe/lol/match/v5/matches/by-puuid/${MY_RIOT}/ids?start=0&count=20&queue=440`]);
+    assert.deepStrictEqual(asked().slice(7), [`/europe/lol/match/v5/matches/by-puuid/${MY_RIOT}/ids?start=0&count=20&queue=440`]); // after Sniper's Refresh (his game again)
     await pc.click('#proQueues [data-q="all"]');
     await wait(pc, () => document.getElementById('h-proform').textContent === 'Last 20 games' && /Gold II/.test(document.getElementById('proRanks').textContent), null, 'all your games again');
     console.log('Profile: Rayan#EUW, level 300, Gold II, in the client, 13W 7L in 20 games, Ahri first; a report; Sniper looked up with 10 older games; Solo/Duo and Flex tabs (no TFT tab: What’s new 203)');

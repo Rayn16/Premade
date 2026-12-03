@@ -840,9 +840,9 @@ tr[data-me] td { background: color-mix(in srgb, var(--gold) 9%, transparent); }
 .analysis { display: grid; gap: 22px; }
 /* a game's report (What's new 187): the head over the skin you played, tabs, the rows with drawers, the teams side by
    side, filled lead charts, bars against your usual and builds by shop trip. Under 900 px of report a row folds onto two lines. */
-.report, #liveWin { --ally: #4a9fe8; --foe: #e05a5a; }
+.report, #liveWin, #proLiveBox { --ally: #4a9fe8; --foe: #e05a5a; }
 .report { flex: 1 1 100%; min-width: 0; display: grid; container: rep / inline-size; }
-[data-theme="light"] :is(.report, #liveWin) { --ally: #1f6fbf; --foe: #c0392b; }
+[data-theme="light"] :is(.report, #liveWin, #proLiveBox) { --ally: #1f6fbf; --foe: #c0392b; }
 .rhead { position: relative; min-height: 212px; overflow: hidden; border-radius: var(--r); }
 .rart { position: absolute; top: 0; right: 0; width: 74%; height: 100%; object-fit: cover; object-position: 50% 21%; pointer-events: none;
   -webkit-mask-image: linear-gradient(to right, transparent, #000 50%), linear-gradient(to bottom, #000 60%, transparent); -webkit-mask-composite: source-in;
@@ -2276,7 +2276,45 @@ body:has(.view[data-view="pregame"]:not([hidden]) #csBox:not([hidden])) .toasts 
 .prohead #proSub { margin-top: 6px; color: var(--fg); font-size: 15px; }
 .prohead .toolbar { gap: 8px; }
 .promenu { position: relative; }
-.promenu > summary { display: grid; place-items: center; width: 40px; height: 100%; min-height: 34px; padding: 0; }
+.promenu > summary, #proRefresh { display: grid; place-items: center; width: 40px; height: 100%; min-height: 34px; padding: 0; }
+/* What's new 263: Profile's live game, two team columns of art strips; Show switch at the right of its title row */
+.lhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lhead .proswitch { min-height: 44px; padding: 0; gap: 10px; font-size: 13.5px; }
+.lhead .proswitch b { font-weight: 600; }
+.lteams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 4px; }
+@container app (max-width: 1000px) { .lteams { grid-template-columns: minmax(0, 1fr); } }
+.lteam { display: grid; gap: 8px; align-content: start; }
+.lthead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 32px; font-size: 14px; color: var(--muted); }
+.lthead b { font-weight: 600; color: var(--ally); }
+.lteam.foe .lthead b { color: var(--foe); }
+.lthead img { width: 28px; }
+.lthead .fav { color: var(--good); }
+.lstrip { position: relative; display: flex; align-items: center; gap: 12px; height: 72px; padding: 0 14px 0 10px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--raised); }
+.lstrip[data-me] { border: 2px solid var(--fg); }
+.lart { position: absolute; left: 0; top: 0; width: 58%; height: 100%; object-fit: cover; object-position: 50% 15%; }
+.lstrip::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--raised) 5%, transparent), color-mix(in srgb, var(--raised) 62%, transparent) 30%, var(--raised) 58%); }
+.lstrip > :not(.lart) { position: relative; z-index: 1; }
+.lrun { flex: none; display: flex; align-items: center; gap: 6px; }
+.lks { position: relative; width: 36px; height: 36px; }
+.lks img:first-child { width: 36px; height: 36px; border-radius: 50%; background: color-mix(in srgb, var(--bg) 75%, transparent); }
+.lks img + img { position: absolute; right: -5px; bottom: -3px; width: 18px; height: 18px; box-sizing: border-box; padding: 2px; border-radius: 50%; background: var(--bg); }
+.lsp { display: grid; gap: 4px; }
+.lsp img { width: 22px; height: 22px; border-radius: 5px; }
+.lwho { flex: 1 1 auto; min-width: 0; display: grid; line-height: 1.3; text-shadow: 0 1px 3px #000; }
+.lwho > b, .lwho > .plink { justify-self: start; max-width: 100%; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lwho small { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.lwho .tag { text-shadow: none; }
+.lrk { flex: none; width: 196px; display: flex; align-items: center; gap: 10px; font-size: 13.5px; white-space: nowrap; }
+.lemb { flex: none; width: 42px; }
+.lrk > span { display: grid; min-width: 0; line-height: 1.35; }
+.lrk > span > span b { font-weight: 600; }
+.lrk small { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.lrk small b { font-weight: 600; color: var(--fg); }
+.lrk small b.good { color: var(--good); }
+.lrk small b.bad { color: var(--bad); }
+.lbar { display: block; width: 52px; height: 5px; border-radius: 3px; overflow: hidden; background: var(--bad); }
+.lbar i { display: block; height: 100%; background: var(--good); }
+@container app (max-width: 520px) { .lrk { width: 124px; } .lemb { display: none; } .lart { width: 70%; } }
 .promenu .cmenu { top: calc(100% + 4px); bottom: auto; left: 0; right: auto; min-width: 200px; border-radius: var(--r-sm); background: var(--panel); }
 .promenu .cmenu .btn { justify-content: flex-start; }
 .proshow { margin-top: auto; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 24px 56px; }
@@ -2645,13 +2683,12 @@ dialog.wizard { transform: scale(var(--from)); }
           <p id="proStatus" class="pstat" hidden><span class="dot"></span><span></span></p>
           <div class="toolbar">
             <select id="proAcct" aria-label="Your account" hidden></select>
-            <button id="proRoom" class="btn primary" type="button">Voice room</button>
             <button id="profileBtn" class="btn" type="button" hidden>Share my profile</button>
             <button id="proBack" class="btn" type="button" hidden>Back to my profile</button>
+            <button id="proRefresh" class="btn icon" type="button" aria-label="Refresh" title="Refresh" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
             <details id="proMenu" class="cmore promenu">
-              <summary class="btn" aria-label="More: compare, refresh, accounts"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
+              <summary class="btn" aria-label="More: compare, accounts"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
               <div class="cmenu">
-                <button id="proRefresh" class="btn" type="button" hidden>Refresh</button>
                 <button id="proForget" class="btn" type="button" hidden>Not you?</button>
                 <button id="proCmp" class="btn" type="button" aria-expanded="false" hidden>Compare with me</button>
                 <button id="proMineToo" class="btn" type="button" hidden>Add to my accounts</button>
@@ -2687,9 +2724,8 @@ dialog.wizard { transform: scale(var(--from)); }
         <div class="tablewrap"><table class="ready cmp"><thead><tr><th></th><th id="cmpA"></th><th id="cmpB"></th></tr></thead><tbody id="cmpRows"></tbody></table></div>
       </section>
       <section id="proLiveBox" class="panel" aria-labelledby="h-prolive" hidden>
-        <h2 id="h-prolive" class="ph">Live game</h2>
-        <div class="tablewrap"><table class="ready scout"><thead><tr><th>Player</th><th>Rank</th></tr></thead><tbody id="proLiveRows"></tbody></table></div>
-        <p id="proLiveAvg" class="hint" hidden></p>
+        <div class="lhead"><h2 id="h-prolive" class="ph">Live game</h2><button id="proLiveOn" class="proswitch" type="button" role="switch" aria-checked="true" title="Off hides the live game on every profile until you turn it back on"><b>Show</b><i aria-hidden="true"></i></button></div>
+        <div id="proLiveTeams" class="lteams"></div>
       </section>
       <div class="prodash">
         <section id="proGamesBox" class="panel" aria-labelledby="h-proform">
@@ -4759,7 +4795,7 @@ dialog.wizard { transform: scale(var(--from)); }
       : 'Found your minimap. Looking for your champion and the white camera box…';
     renderStatus();
     drawMap();
-    if (!profView.hidden) proStatus();
+    if (!profView.hidden) { proStatus(); renderLive(shownPro()); } // the live game's art once Data Dragon and the rune trees are in
     if ($('setup').open) renderWizard();
     if ($('helpDlg').open) renderHelp();
   }
@@ -10799,7 +10835,7 @@ dialog.wizard { transform: scale(var(--from)); }
     if (a == null || b == null) return null;
     const d = Math.abs(a - b), n = Math.max(1, Math.round(d / 100)), fav = d < 50 ? 0 : a > b ? 1 : -1, A = who ? `${who}’s team` : 'your team', B = who ? 'the other team' : 'theirs';
     const by = a >= 2800 && b >= 2800 ? `${Math.round(d)} LP` : `${n} division${n === 1 ? '' : 's'}`, up = (t) => t[0].toUpperCase() + t.slice(1);
-    return { us: ratingText(a), them: ratingText(b), fav,
+    return { us: ratingText(a), them: ratingText(b), fav, by,
       text: `Average rank: ${A} ${ratingText(a)}, ${B} ${ratingText(b)}. ${!fav ? 'Even teams.' : `${up(fav > 0 ? A : who ? B : 'their team')} is favored, by about ${by}.`}` };
   }
   const rkRating = (q) => (q && TIERS.includes(q.tier) ? rating([q.tier, q.division || '', q.leaguePoints | 0]) : null);
@@ -18427,6 +18463,7 @@ dialog.wizard { transform: scale(var(--from)); }
     return w;
   }
   const riotU = (p) => (p.src === 'riot' ? p.u : (riotUp(p).catch(() => {}), (riotUs.get(p.n) || {}).u || null));
+  const riotKnown = (p) => (p.src === 'riot' ? p.u : (riotUs.get(p.n) || {}).u) || ''; // without asking: '' until Riot said
   function pastOf(u) {
     const t = pasts.get(u);
     if (riotOn && u && (!t || performance.now() - t.at > 600000)) {
@@ -18643,7 +18680,7 @@ dialog.wizard { transform: scale(var(--from)); }
     $('proApp').hidden = !!p || lcuOn();
     $('proBack').hidden = mine;
     $('profileBtn').hidden = !live;
-    $('proRefresh').hidden = !(mine && p && !live && riotOn && PLATS[p.plat]);
+    $('proRefresh').hidden = !(p && (!mine ? riotOn || (lcuOn() && lcu) : live || (riotOn && PLATS[p.plat]))); // on every profile something can update
     $('proForget').hidden = !(mine && p && !live && (!lcuOn() || Object.keys(accounts).length > 1));
     $('proMineToo').hidden = mine;
     acctSelect($('proAcct'));
@@ -18654,7 +18691,7 @@ dialog.wizard { transform: scale(var(--from)); }
     $('proId').setAttribute('aria-label', setup ? 'Your Riot ID' : 'Look up a player by Riot ID');
     $('proGo').textContent = setup ? 'Show my profile' : 'Look up';
     for (const id of ['proRanks', 'proRankBox', 'proGamesBox', 'proMasteryBox', 'proPast', 'proTagsBox', 'proRolesBox']) $(id).hidden = !p;
-    $('proMenu').hidden = ['proRefresh', 'proForget', 'proCmp', 'proMineToo'].every((id) => $(id).hidden);
+    $('proMenu').hidden = ['proForget', 'proCmp', 'proMineToo'].every((id) => $(id).hidden);
     $('proBgBtn').hidden = !(mine && p && p.u);
     if ($('proBgBtn').hidden) proBgOpen(false);
     proStatus();
@@ -18756,7 +18793,6 @@ dialog.wizard { transform: scale(var(--from)); }
       : live === null ? ['', 'Not in a game right now'] : null;
     $('proStatus').hidden = !st;
     if (st) { $('proStatus').firstChild.dataset.h = st[0]; $('proStatus').lastChild.textContent = st[1]; }
-    $('proRoom').textContent = peer ? `Room ${room.toUpperCase()} · ${peers.size + 1} in it` : 'Voice room';
   }
   async function riotCheck() { // whether our server has Riot data (it answers /riot/summary): asked once a minute at most
     if (performance.now() - riotAt < 60000) return;
@@ -18780,9 +18816,9 @@ dialog.wizard { transform: scale(var(--from)); }
   // that call, a guess from their tag, like Name#EUW, or yours). 17 calls at most: our server lets one address make 60
   // every 2 minutes.
   const platOf = (s) => { const x = String(s || '').toLowerCase(); return Object.keys(PLATS).find((k) => k === x || PLATS[k][0].toLowerCase() === x.replace(/\d+$/, '')) || ''; }; // euw1, EUW, NA1 -> the platform
-  async function riotProfile(id, plat) {
+  async function riotProfile(id, plat, known) { // known: their puuid in Riot's API, when it is (a refresh): no Riot ID lookup
     const [g, t] = riotId(id), home = (PLATS[plat || myPlat || (proMine && proMine.plat)] || PLATS.euw1)[1], acc = home === 'sea' ? 'asia' : home; // accounts aren't on sea; every region has them all
-    const a = await riotGet(acc, `/riot/account/v1/accounts/by-riot-id/${encodeURIComponent(g)}/${encodeURIComponent(t)}`);
+    const a = known ? { puuid: known, gameName: g, tagLine: t } : await riotGet(acc, `/riot/account/v1/accounts/by-riot-id/${encodeURIComponent(g)}/${encodeURIComponent(t)}`);
     if (!a || typeof a.puuid !== 'string') return null;
     const u = a.puuid, by = `by-puuid/${u}`;
     if (!PLATS[plat]) plat = platOf(((await riotGet(acc, `/riot/account/v1/region/by-game/lol/${by}`)) || {}).region) || platOf(t) || myPlat || (proMine && proMine.plat);
@@ -18801,14 +18837,20 @@ dialog.wizard { transform: scale(var(--from)); }
   async function riotLive(u, plat) {
     const g = await riotGet(plat, `/lol/spectator/v5/active-games/by-summoner/${u}`), ps = g && Array.isArray(g.participants) ? g.participants.filter(Boolean) : [], me = ps.find((x) => x.puuid === u);
     return me ? { q: g.gameQueueConfigId | 0, c: me.championId | 0, start: +g.gameStartTime || 0, team: me.teamId | 0,
-      ps: ps.map((x) => ({ u: typeof x.puuid === 'string' ? x.puuid : '', n: typeof x.riotId === 'string' && x.riotId.includes('#') ? x.riotId : '', c: x.championId | 0, team: x.teamId | 0, bot: !!x.bot })) } : null;
+      ps: ps.map((x) => ({ u: typeof x.puuid === 'string' ? x.puuid : '', n: typeof x.riotId === 'string' && x.riotId.includes('#') ? x.riotId : '', c: x.championId | 0, team: x.teamId | 0, bot: !!x.bot,
+        s1: x.spell1Id | 0, s2: x.spell2Id | 0, k: ((x.perks && x.perks.perkIds) || [])[0] | 0, sub: (x.perks && x.perks.perkSubStyle) | 0 })) } : null; // spells, keystone and second tree for its strips
   }
-  // the live game on Profile: everyone in it with their rank from Riot (asked for once in 10 minutes: the game's puuids
-  // are Riot's, which League's client doesn't know), the shown player's team first; a name opens that player's profile
+  // the live game on Profile (What's new 263): two team columns of art strips, the shown player's team first: champion
+  // art, keystone and second tree, spells, name (opens their profile), rank from Riot (asked for once in 10 minutes: the
+  // game's puuids are Riot's, which League's client doesn't know) with Riot's season win rate and one of Riot's tags.
+  // Show off (opts.proLive false) keeps only the title row on every profile, and asks no ranks
   function renderLive(p) {
-    const live = p && p.live, box = $('proLiveBox');
+    const live = p && p.live, box = $('proLiveBox'), on = opts.proLive !== false;
     box.hidden = !(live && live.ps && live.ps.length);
-    if (box.hidden) return void (box.dataset.key = '');
+    $('proLiveOn').setAttribute('aria-checked', on);
+    $('proLiveTeams').hidden = !on;
+    if (box.hidden || !on) return void (box.dataset.key = '');
+    runesSoon();
     const pu = riotU(p); // the shown player in it
     for (const x of live.ps) {
       const old = liveRk.get(x.u);
@@ -18817,32 +18859,66 @@ dialog.wizard { transform: scale(var(--from)); }
       liveRk.set(x.u, t);
       riotGet(p.plat, `/lol/league/v4/entries/by-puuid/${x.u}`).then(ranksOf).catch(() => null).then((rk) => { t.rk = rk; if (!profView.hidden) renderLive(shownPro()); });
     }
-    const rows = live.ps.slice().sort((a, b) => (a.team !== live.team) - (b.team !== live.team)), rkFor = (x) => (x.u === pu ? p.rk : (liveRk.get(x.u) || {}).rk);
-    const key = JSON.stringify([p.n, ddVersion, rows.map((x) => [x.u, x.c, rkFor(x)])]);
+    const rkFor = (x) => (x.u === pu ? p.rk : (liveRk.get(x.u) || {}).rk), qk = live.q === 440 ? 'RANKED_FLEX_SR' : 'RANKED_SOLO_5x5';
+    const key = JSON.stringify([p.n, ddVersion, runeTrees.length, live.ps.map((x) => [x.u, x.c, rkFor(x)])]);
     if (box.dataset.key === key) return;
     box.dataset.key = key;
-    const qk = live.q === 440 ? 'RANKED_FLEX_SR' : 'RANKED_SOLO_5x5', side = (ours) => rows.filter((x) => !x.bot && x.u && (x.team === live.team) === ours).map((x) => (rkFor(x) || {})[qk] || null);
-    const lb = lobbyOf(side(true), side(false), proOther ? p.n.split('#')[0] : '');
-    $('proLiveAvg').hidden = !lb;
-    $('proLiveAvg').textContent = lb ? lb.text : '';
-    $('proLiveRows').replaceChildren(...rows.map((x) => {
-      const tr = document.createElement('tr'), rk = rkFor(x), solo = rk && rk.RANKED_SOLO_5x5, flex = rk && rk.RANKED_FLEX_SR;
-      tr.dataset.team = x.team === live.team ? 'ally' : 'enemy';
-      tr.toggleAttribute('data-me', x.u === pu);
-      tr.innerHTML = '<td><div class="who"><img class="pic0" alt=""><span><b></b><span class="sub"></span></span></div></td><td></td>';
-      tr.querySelector('img').src = champImg(x.c);
-      const name = tr.querySelector('b');
+    const team = (ours) => live.ps.filter((x) => (x.team === live.team) === ours), side = (ours) => team(ours).filter((x) => !x.bot && x.u).map((x) => (rkFor(x) || {})[qk] || null);
+    const lb = lobbyOf(side(true), side(false));
+    const el = (tag, cls, text) => Object.assign(document.createElement(tag), cls ? { className: cls } : {}, text != null ? { textContent: text } : {});
+    const pic = (src, cls) => (src ? Object.assign(new Image(), { src, alt: '', className: cls || '' }) : '');
+    const strip = (x) => {
+      const d = el('div', 'lstrip'), rk = rkFor(x), q = rk && rk[qk], c = champOf(x.c), who = el('span', 'lwho'), sub = el('small', '', champName(x.c));
+      d.toggleAttribute('data-me', x.u === pu);
+      const ks = el('span', 'lks'), sp = el('span', 'lsp');
+      ks.append(pic(runeIcon(x.k)), pic(runeIcon(x.sub)));
+      sp.append(pic(spellPic(x.s1)), pic(spellPic(x.s2)));
+      const run = el('span', 'lrun');
+      run.append(ks, sp);
       if (x.n && x.u !== pu) {
-        const b = Object.assign(document.createElement('button'), { type: 'button', className: 'plink', textContent: x.n, title: `Open ${x.n}’s profile` });
+        const b = el('button', 'plink', x.n.split('#')[0]);
+        Object.assign(b, { type: 'button', title: `Open ${x.n}’s profile` });
         b.addEventListener('click', () => lookUp(x.n, p.plat));
-        name.append(b);
-      } else name.textContent = x.bot ? 'Bot' : x.n || 'Name hidden (streamer mode)';
-      tr.querySelector('.sub').textContent = champName(x.c);
-      if (rk && !x.bot && x.u) rankCell(tr.lastChild, solo, flex);
-      else tr.lastChild.textContent = x.bot || !x.u ? '' : rk === undefined ? 'Looking up…' : '—';
-      return tr;
-    }));
+        who.append(b);
+      } else who.append(el('b', '', x.bot ? 'Bot' : x.n ? x.n.split('#')[0] : 'Name hidden (streamer mode)'));
+      const tg = q && TIERS.includes(q.tier) && (q.hotStreak ? ['good', 'Hot streak'] : q.veteran ? ['', 'Veteran'] : q.freshBlood ? ['', `New to ${cap(q.tier)}`] : null);
+      if (tg) { const t = el('span', 'tag', tg[1]); t.dataset.k = tg[0]; sub.append(t); }
+      who.append(sub);
+      const r = el('span', 'lrk'), txt = el('span');
+      if (x.bot || !x.u) txt.textContent = '';
+      else if (rk === undefined) txt.textContent = 'Looking up…';
+      else if (!q || !TIERS.includes(q.tier)) txt.textContent = rk ? 'Unranked' : '—';
+      else {
+        const n = (q.wins | 0) + (q.losses | 0), w = n ? Math.round((100 * q.wins) / n) : 0, bar = el('i', 'lbar'), fill = el('i');
+        fill.style.width = w + '%';
+        bar.append(fill);
+        const top = el('span'), tb = el('b', '', rkName(q)), wl = el('small');
+        tb.style.color = TIER_C[TIERS.indexOf(q.tier)];
+        top.append(tb, ` · ${q.leaguePoints | 0} LP`);
+        wl.append(bar, el('b', w >= 55 ? 'good' : w <= 45 ? 'bad' : '', `${w}%`), ` of ${n}`);
+        txt.append(top, ...(n ? [wl] : []));
+        r.append(pic(emblems[q.tier], 'lemb'));
+      }
+      r.append(txt);
+      d.append(pic(c ? `${DD}/cdn/img/champion/loading/${c.id}_0.jpg` : '', 'lart'), run, who, r);
+      return d;
+    };
+    const col = (ours) => {
+      const d = el('div', `lteam${ours ? '' : ' foe'}`), h = el('div', 'lthead'), avg = lb && (ours ? lb.us : lb.them), tier = avg && TIERS.find((t) => avg.toUpperCase().startsWith(t));
+      d.dataset.team = ours ? 'ally' : 'enemy';
+      h.append(el('b', '', ours ? (proOther ? `${p.n.split('#')[0]}’s team` : 'Your team') : 'Their team'));
+      if (avg) h.append(pic(tier && emblems[tier]), el('span', '', `${avg} average`));
+      if (lb && lb.fav === (ours ? 1 : -1)) h.append(el('span', 'fav', `· favored by about ${lb.by}`));
+      d.append(h, ...team(ours).map(strip));
+      return d;
+    };
+    $('proLiveTeams').replaceChildren(col(true), col(false));
   }
+  $('proLiveOn').addEventListener('click', () => {
+    opts.proLive = opts.proLive === false; // absent: on
+    saveOpts();
+    renderLive(shownPro());
+  });
   // those of Riot's match ids (match-v5) that are games, through our server, as gamesOf gives them for player u. soft:
   // a game Riot doesn't give is left out; else one call that fails fails them all
   async function riotGames(u, reg, ids, soft) {
@@ -18864,7 +18940,7 @@ dialog.wizard { transform: scale(var(--from)); }
     if (!riotOn || riotBusy || !p || !PLATS[p.plat] || (lcuOn() && lcu && !other) || (!force && performance.now() - riotMineAt < 180000)) return;
     riotMineAt = performance.now();
     riotBusy = true;
-    try { const r = await riotProfile(p.n, p.plat); if (r) saveMine(r); } catch {} finally { riotBusy = false; }
+    try { const r = await riotProfile(p.n, p.plat, riotKnown(p)); if (r) saveMine(r); } catch {} finally { riotBusy = false; }
     if (!profView.hidden) renderProfile();
     if (!statsView.hidden) renderStats();
   }
@@ -19115,11 +19191,11 @@ dialog.wizard { transform: scale(var(--from)); }
   }
   // a Riot ID's profile: from League's client while it's open, for players on your server, else from Riot on whichever
   // server they play. plat: their server when it's known (everyone in a live game is on its server)
-  async function lookUp(v, plat) {
+  async function lookUp(v, plat, again) { // again: Refresh on their profile, quietly, without the Riot ID lookup when Riot's puuid is known
     const note = $('proFindNote'), setup = !lcuOn() && !proMine, viaLeague = lcuOn() && !!lcu && (!plat || plat === myPlat); // League's client finds players on your own server only
     if (!riotId(v)) return void (note.textContent = 'Type a Riot ID with its tag, like Name#EUW.');
     if (!viaLeague && !riotOn) return void (note.textContent = 'Start League to look players up.');
-    note.textContent = 'Looking them up…';
+    if (!again) note.textContent = 'Looking them up…';
     let p = null;
     try {
       const f = viaLeague ? await findPlayer(v) : null, s = f && (await scoutFetch(f.puuid));
@@ -19127,18 +19203,30 @@ dialog.wizard { transform: scale(var(--from)); }
         p = { n: f.name, u: f.puuid, lvl: s.level, icon: s.icon, plat: myPlat, rk: s.ranked, games: s.games || [],
           m: s.mastery.slice().sort((x, y) => y.championPoints - x.championPoints).slice(0, 5), at: Date.now(), src: 'league' };
         if (riotOn && PLATS[myPlat]) p.live = await riotUp(p, true).then((u) => (u ? riotLive(u, myPlat) : undefined)).catch(() => undefined); // League's client doesn't say who's in a game
-      } else if (riotOn) p = await riotProfile(v, plat);
+      } else if (riotOn) p = await riotProfile(v, plat, again && riotKnown(proOther || {}));
     } catch (err) { return void (note.textContent = err.message === 'busy' ? 'Too many lookups right now. Try again in a minute.' : 'Riot didn’t answer. Try again in a minute.'); }
     if (!p) return void (note.textContent = riotOn ? `No League player is called ${v}.` : `Nobody called ${v} on your server.`);
     note.textContent = '';
-    $('proId').value = '';
+    if (!again) $('proId').value = '';
     const k = acctOf(p.n), lm = liveMine();
     if (setup || accounts[k] || (proMine && p.u === proMine.u) || (me0 && p.u === me0.puuid)) { proOther = null; proAcct = lm && acctOf(lm.n) === k ? '' : k; if (proAcct) saveMine(p); } else proOther = p; // one of yours: shown as yours
     renderProfile();
   }
   $('proFind').addEventListener('submit', (e) => { e.preventDefault(); lookUp($('proId').value.trim()); });
   $('proBack').addEventListener('click', () => { proOther = null; renderProfile(); });
-  $('proRefresh').addEventListener('click', () => riotMine(true));
+  // Refresh (What's new 263), on every profile: yours from League's client while it's open (games and rank now, free),
+  // else from Riot; anyone looked up asked again. Riot's answers are kept a minute by the browser, so pressing it twice
+  // asks our server once. The live game's other ranks aren't asked again (they don't change mid-game)
+  $('proRefresh').addEventListener('click', async () => {
+    const b = $('proRefresh'), p = shownPro();
+    if (!p) return;
+    b.disabled = true;
+    try {
+      if (proOther) await lookUp(p.n, p.plat, true);
+      else if (isLive(p)) { rankAt = -Infinity; await Promise.all([loadMine(true), myRank()]); }
+      else await riotMine(true);
+    } finally { b.disabled = false; if (!profView.hidden) renderProfile(); }
+  });
   // Show more games: 20 more each time, and older ones once those run out: from League's client while it's open (for
   // players on your server), then from Riot through our server, as far back as Riot keeps them (about 1,000 games).
   // The queue tabs list that queue's games, loading them when fewer than 20 are known.
@@ -20217,7 +20305,6 @@ dialog.wizard { transform: scale(var(--from)); }
     store.set('lpc-profile', JSON.stringify(proMine));
     renderProfile();
   });
-  $('proRoom').addEventListener('click', () => view('voice'));
 
   // ---- your champions: nemeses and best allies, the collection, a page for each champion, and patch changes
   function champTile(c, sub, open = true) { // open: a click opens its page (your games on it)
@@ -23236,6 +23323,12 @@ dialog.wizard { transform: scale(var(--from)); }
   // ---- what's new in each update: once after it comes out (for those who had the app before), and from Settings or
   // the version in the status bar any time
   const NEWS = [
+    [263, 'December 3: Refresh on every profile, and a new Live game', [
+      'Every League profile has a Refresh button next to the three dots, yours and anyone you look up. On yours with League open it asks League right away. Otherwise it asks Riot again, so a game they just finished shows up.',
+      'The Voice room button is gone from profiles. Rooms is still in the sidebar.',
+      'Live game shows both teams side by side: champion art, runes, spells, rank with its emblem, the season win rate and one of Riot’s tags like Hot streak. Each team shows its average rank, and the favored team says by how much.',
+      'Don’t want it? Turn Show off at the right of Live game. It stays off on every profile until you turn it back on.',
+    ]],
     [262, 'December 3: timers from chat pings', [
       'When you or a teammate pings an enemy’s spell in chat, like “Teemo used Flash” or “Lulu used R - Wild Growth”, that timer starts on your enemy spell strip by itself, counted from the time on the chat line, and on Premade friends’ strips in your game.',
       'Its letter is blue: the first letter of who pinged it. Hover it to see who and when, and click it to turn it off for everyone.',
@@ -24592,8 +24685,10 @@ dialog.wizard { transform: scale(var(--from)); }
         'Profile, Recent games: search or pick a filter, click a game, or Export to a spreadsheet. Friend shows on your own profile and lists your Friends you play with.', '#mfFind, #mfWith, #exportBtn'],
       ['Rank cards', 'Each rank with Riot’s emblem, this season’s peak and your past seasons, and League’s warnings: placement games left, days until decay from Diamond up, and when one loss can drop you a division. Under Solo/Duo, where it stands on its server’s ladder at every rank, like “Top 14% of EUW · about #420,000”, and in the desktop app a rough idea of your hidden MMR, like “Your games are around Gold I while you’re Silver II, so you should climb fast”.',
         'Nothing to set up. Ladder places are for EUW, NA and KR, counted once a day. A goal you pick in Stats, You, shows on its card too.', '#proRanks'],
-      ['Live game', 'When you or a player you look up is in a game, all ten players in it with their rank, each team’s average rank and which team is favored.',
+      ['Live game', 'When you or a player you look up is in a game, both teams side by side: each player’s champion art, runes, spells, rank, season win rate and one of Riot’s tags, each team’s average rank and which team is favored.',
         'Nothing to set up. Click a name to open their profile.', '#proLiveBox'],
+      ['Show the live game', 'A switch on Live game’s title row. Off hides the live game on every profile, and asks no ranks, until you turn it back on.', 'Profile, Live game: Show.', '#proLiveOn'],
+      ['Refresh a profile', 'Loads a profile again: rank, status, live game and recent games. Yours with League open comes from League right away, anyone else’s from Riot.', 'The circle arrow next to the three dots on any profile.', '#proRefresh'],
       ['Tags and roles', 'Tags from the last 20 games, like a win streak, a first game on a champion or a possible smurf, and gold ones just for fun. Roles shows the games and wins in each role.', 'Nothing to set up.', '#proTagsBox'],
       ['Compare with me', 'Any player next to you: rank, top champions, CS a minute, KDA, vision and your record together.', 'Look a player up, then press Compare with me.', '#proCmp'],
       ['Share my profile', 'A web page with your rank, record and top champions that anyone can open, without the app.', 'Share my profile, on your own profile while League is open, then Copy.', '#profileBtn', 'app'],

@@ -317,7 +317,7 @@ const contrast = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a),
     // Settings > App links Premade's Terms of Use and Privacy Policy (Riot wants both for a production key)
     const legal = await ana.$$eval('a[href="terms.html"], a[href="privacy.html"]', (as) => Promise.all(as.map(async (a) => (await (await fetch(a.href)).text()).match(/<h1>(.*?)<\/h1>/)[1])));
     assert.deepStrictEqual(legal, ['Terms of Use', 'Privacy Policy'], `the legal pages: ${legal}`);
-    await ana.click('#proRoom');
+    await openPage(ana, 'voice'); // Rooms from the sidebar: Profile has no Voice room button (What's new 263)
     // the big join screen: Create room
     assert(await ana.isVisible('#createBtn') && await ana.isVisible('#code'), 'join screen');
     await ana.click('#createBtn');
