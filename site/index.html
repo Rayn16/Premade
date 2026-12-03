@@ -3559,6 +3559,7 @@ dialog.wizard { transform: scale(var(--from)); }
             <label class="check lcu-only"><input id="optLaneBox" type="checkbox"><span><span>Lane box <button class="tip" type="button" popovertarget="t-lanebox" aria-label="About the lane box">?</button></span><span>For 14 minutes My lane shows everyone in your lane and who’s stronger</span></span></label>
             <label class="check"><input id="optFoeTimers" type="checkbox"><span><span>Enemy spell strip</span><span>Click their spells and ultimates above your minimap, or say “Premade, mid flash”. Every Premade teammate gets the timer</span></span></label>
             <label class="check client-only" data-when="optFoeTimers"><input id="optFlashAuto" type="checkbox"><span><span>Auto enemy Flash</span><span>Starts their Flash on the strip when Premade sees it on your screen, on Premade friends’ strips in your game too. After each game you check what it saw, so it learns your games</span></span></label>
+            <label class="check client-only" data-when="optFoeTimers"><input id="optChatPings" type="checkbox"><span><span>Timers from chat pings</span><span>Starts their spell on the strip when you or a teammate pings it in chat (“Teemo used Flash”). The first ping counts, and never over a timer that’s already running</span></span></label>
             <label class="check"><input id="optOverlayToasts" type="checkbox"><span><span>Popups</span><span>Invites, trades and other alerts</span></span></label>
           </section>
           <section class="ovcard" aria-labelledby="h-ovdead">
@@ -4317,7 +4318,7 @@ dialog.wizard { transform: scale(var(--from)); }
     scout: true, runes: true, flash: 'keep', autoAccept: false, gameView: true, front: true, overlayGame: true, clips: true, clipMulti: true, remote: false,
     overlayMe: true, overlayCs: true, overlayToasts: true, overlayBoard: true, overlayOpacity: 1, clipBig: true, clipQ: '1080', clipFps: 60, recQ: '1440', recFps: 60, shareQ: '1080', shareFps: 30, clipLen: 30, clipCap: 20, clipSolo: true, clipFirst: true, clipTake: true, clipWin: true,
     overlayLane: true, laneBox: true, overlayAfter: true, overlayAny: 'full', overlayTft: false, tftAugs: false, mayhemAugs: false, mayhemRating: 'rate', overlayParts: {}, gankCall: false, missCall: false, invadeCall: false, missList: false, gankClock: false, speakCalls: false, callVoice: '',
-    foeTimers: false, flashAuto: false, flashP: null, spikeCall: false, coach: false, coachNew: false, jgClock: false, laneCall: false, objCall: false, grubCall: false, callSounds: false, callVol: 60, teamCall: false, fightCheck: true, askVoice: false,
+    foeTimers: false, flashAuto: false, chatPings: false, flashP: null, spikeCall: false, coach: false, coachNew: false, jgClock: false, laneCall: false, objCall: false, grubCall: false, callSounds: false, callVol: 60, teamCall: false, fightCheck: true, askVoice: false,
     deadTips: true, overlayBuy: true, overlayWin: true, watchMates: true, lendScreen: false, autoShare: true, roomScreen: true, roomSound: true, shareFilter: true, letPoint: true, history: true,
     surround: true, voice: 'normal', fade: 'normal', echoCheck: true, mutedWarn: true, turnAlarm: true, autoLock: false, gamePlan: true, squadCoach: true, spawnSounds: true, record: false, hello: true, shareLol: true, runeSrc: 'riot', elo: 'auto', itemSet: true, hoverPicks: '', hoverBans: '', main: '', themeAuto: false, clipVoice: false, clipPhrase: '', customBg: '', customFg: '',
     motion: 'auto', motionGame: false, slimRail: false, frSlim: true, boardBg: '', boardPic: 0,
@@ -7506,6 +7507,7 @@ dialog.wizard { transform: scale(var(--from)); }
       if (league && SR.test(league.mode) && opts.overlayWin && (s.vote || performance.now() - (s.voteAt || 0) >= 1000)) { s.voteAt = performance.now(); s.vote = CameraBox.seeVote(cctx, src, w, h) ? Math.min(3, s.vote + 1) : Math.max(0, s.vote - 1); s.wide = w / h; }
       if (s.sq) volumes();
       if (fightOn() && performance.now() - (s.dotAt || 0) >= 1000) { s.dotAt = performance.now(); readDots(s, src, w, h); }
+      if (cp && cp.s === s && performance.now() - cp.at >= 500) { cp.at = performance.now(); chatLook(src, w, h); } // League's chat, twice a second (What's new 262)
     });
   }
   // an auto share starts or stops reading the minimap on the same track, so friends watching it never reconnect
@@ -8227,7 +8229,7 @@ dialog.wizard { transform: scale(var(--from)); }
     // Premade opens mid-game; sharing reads the minimap and shows your screen to the room, it never joins one
     const old = !client || !client.captureSource, mode = league || old ? 'league' : 'general', free = !peer || rm.league, want = mode + free;
     const swap = !old && !!share && share.auto && share.want !== want; // what the auto share was last set for (want) changed
-    if (!client || (share && !swap) || !(foesOn() || (opts.lendScreen && !!league && !!peer) || (opts.autoShare && !!at && at !== shareOff)) || performance.now() - autoShareAt < (swap ? 3000 : 30000)) return;
+    if (!client || (share && !swap) || !(foesOn() || chatOn() || (opts.lendScreen && !!league && !!peer) || (opts.autoShare && !!at && at !== shareOff)) || performance.now() - autoShareAt < (swap ? 3000 : 30000)) return;
     autoShareAt = Infinity; // none again till this one is done
     const s = swap ? share : null;
     (old ? Promise.resolve([]) : client.screens()).then((l) => {
@@ -10870,9 +10872,9 @@ dialog.wizard { transform: scale(var(--from)); }
     // ponytail: an ultimate's ranks at 6, 11 and 16; the few champions whose ultimate ranks otherwise get those ranks' cooldowns
     return (tips.r[Math.min(tips.r.length, p.lvl >= 16 ? 3 : p.lvl >= 11 ? 2 : 1) - 1] * 100) / (100 + haste('ah') + haste('uh') + rh);
   }
-  function addTimer(g, k, end, by = '') {
+  function addTimer(g, k, end, by = '', chat) { // chat: the clock on the chat line that started it (What's new 262)
     if (foeT.room !== g) foeT = { room: g, list: [] };
-    foeT.list = [...foeT.list.filter((x) => x.k !== k), ...(end > 0 ? [{ k, end, by }] : [])];
+    foeT.list = [...foeT.list.filter((x) => x.k !== k), ...(end > 0 ? [{ k, end, by, ...(chat >= 0 && { chat }) }] : [])];
     pushOverlay();
     pushRemote();
   }
@@ -10941,7 +10943,7 @@ dialog.wizard { transform: scale(var(--from)); }
     const run = new Map(foeT.room === league.room ? foeT.list.map((x) => [x.k, x]) : []), t = gameNow();
     const rows = (league.players || []).filter((p) => p.team !== mine.team && champOf(p.champ)).slice(0, 5).map((p) => {
       const c = champOf(p.champ), sp = gameSpec.room === league.room && gameSpec.foes.get(+c.key), tips = riotTips(c), r = tips && tips.sheet.find((x) => x.key === 'R');
-      const one = (k, icon, name) => { const x = run.get(k), left = x ? Math.max(0, Math.ceil(x.end - t)) : 0; return { k, icon, name, left, by: left && x.by ? String(x.by).slice(0, 1).toUpperCase() : '', ...(left && x.by === 'auto' && { auto: true }) }; }; // auto: Premade started it (What's new 230)
+      const one = (k, icon, name) => { const x = run.get(k), left = x ? Math.max(0, Math.ceil(x.end - t)) : 0; return { k, icon, name, left, by: left && x.by ? String(x.by).slice(0, 1).toUpperCase() : '', ...(left && x.by === 'auto' && { auto: true }), ...(left && x.chat >= 0 && { chat: x.chat, who: String(x.by) }) }; }; // auto: Premade started it (What's new 230); chat: a chat ping (262)
       const live = Array.isArray(p.spells) && p.spells.map(spellId).filter(Boolean);
       return { name: c.name, pic: champImg(c.id), spells: [...(live && live.length === 2 ? live : sp ? sp.spells : [4]).filter((id) => spellPic(id)).map((id) => one(id === 4 ? `flash:${c.id}` : `sp${id}:${c.id}`, spellPic(id), SPELLS[id] || 'Spell')),
         ...(r && r.icon ? [one(`r:${c.id}`, r.icon, r.name)] : [])] };
@@ -10969,7 +10971,7 @@ dialog.wizard { transform: scale(var(--from)); }
   function fromTeam(m, by) { // a timer or a callout from a teammate, in the room or through the game channel
     if (m.t === 'call' && m.coach && typeof m.id === 'string' && !gameSeen.has(m.id)) { gameSeen.add(m.id); return coachHeard(m.coach, m.u); } // the Squad coach (What's new 247)
     if (m.t === 'timer' && typeof m.k === 'string' && MINE_K.test(m.k)) return mateHeard(m.k.slice(3), m);
-    if (m.t === 'timer' && typeof m.k === 'string' && TIMER_K.test(m.k) && Number.isFinite(m.end)) return addTimer(league.room, m.k, Math.min(7200, m.end), m.auto ? 'auto' : by);
+    if (m.t === 'timer' && typeof m.k === 'string' && TIMER_K.test(m.k) && Number.isFinite(m.end)) return addTimer(league.room, m.k, Math.min(7200, m.end), m.auto ? 'auto' : Number.isFinite(m.chat) && typeof m.by === 'string' ? m.by.slice(0, 20) : by, Number.isFinite(m.chat) ? Math.max(0, Math.min(7200, Math.round(m.chat))) : undefined); // a chat ping: who pinged it (What's new 262)
     if (m.t === 'call' && opts.teamCall && typeof m.shot === 'string' && SHOTS['premade ' + m.shot] && typeof m.id === 'string' && !gameSeen.has(m.id)) { gameSeen.add(m.id); return heardShot(m.shot, by, m.c); }
     if (m.t === 'call' && opts.teamCall && typeof m.id === 'string' && CALL_LANES.includes(m.lane) && !gameSeen.has(m.id)) { gameSeen.add(m.id); heardCall(m.lane, by); }
   }
@@ -11132,6 +11134,127 @@ dialog.wizard { transform: scale(var(--from)); }
     fl = null;
     pushOverlay();
     if (flashGame && !flashGame.shown) { flashGame.shown = true; setTimeout(flashCheck, 1500); } // its pictures are made by then
+  }
+  // ---- timers from chat pings (What's new 262, Rayan 2026-12-03): “Teemo used Flash” or “Lulu used R - Wild Growth”
+  // pinged in League's chat by you or a teammate starts that timer on the enemy strip, from the time printed on the line,
+  // with a blue letter of who pinged it, and on Premade friends' strips in the game. League shows chat only on the screen
+  // (not in its logs or live data), so the League share is looked at twice a second: rows with gold (“used Flash”) and
+  // red (the enemy's name) text in the left of the screen, each new one read by Tesseract and matched only against this
+  // game's enemies and their spells, never trusted raw. Only the first ping counts: never over a running timer (Auto
+  // enemy Flash's too), never twice for one line, nothing for a line over 20 s old (old chat shows again when you open
+  // chat). Every line read goes in Games\Flash marks (“Game … chat.json” and its pictures) for checking his games.
+  // ponytail: English League only (“used”); tuned on a blurry recording (9 of ~25 lines read, none wrong), retune on his marks
+  const chatOn = () => !!(opts.chatPings && opts.foeTimers && client && client.flashMarks && league && SR.test(league.mode) && mine.team && boardOk());
+  let cp = null; // this game's reader: { room, s (the share), start, champ, at, ocr, q, n (reads waiting), seen (line look -> when read), done ('k@clock'), lines (for the check) }
+  function pingTick() {
+    const want = chatOn() && share && share.mode === 'league' && share.track && share.track.readyState === 'live';
+    if (cp && (!want || cp.room !== league.room || cp.s !== share)) chatStop();
+    if (!cp && want) cp = { room: league.room, s: share, start: Date.now(), champ: (league.me && league.me.champName) || '', at: 0, ocr: null, q: Promise.resolve(), n: 0, seen: new Map(), done: new Set(), lines: [] };
+  }
+  function chatStop() { // the reader ended, and what it read saved once its last read is done
+    const c = cp;
+    cp = null;
+    c.q.then(() => {
+      if (c.ocr) c.ocr.then((w) => w.terminate()).catch(() => {});
+      if (!c.lines.length) return;
+      const stem = `${flashStem(c)} chat`;
+      client.flashMarks('save', `${stem}.json`, JSON.stringify({ v: 1, at: c.start, champ: c.champ, lines: c.lines.map(({ pic, ...x }, i) => ({ ...x, pic: `${stem} ${i + 1}.jpg` })) })).catch(() => {});
+      c.lines.forEach((x, i) => x.pic && x.pic.arrayBuffer().then((b) => client.flashMarks('save', `${stem} ${i + 1}.jpg`, b)).catch(() => {}));
+    });
+  }
+  const chatGold = (r, g, b) => r > 110 && r - b > 60 && g - b > 35 && r - g < 70, chatRed = (r, g, b) => r > 110 && r - g > 50 && r - b > 30;
+  function chatRows(d, W, H) { // the text rows with gold right of red: [{ y0, y1, x1, look }], look: where its gold is, the same as the line scrolls up
+    const out = [];
+    let cur = null;
+    for (let y = 0; y < H; y++) {
+      let gold = 0, red = 0, gx = -1;
+      for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; if (chatGold(d[i], d[i + 1], d[i + 2])) { gold++; gx = x; } else if (chatRed(d[i], d[i + 1], d[i + 2])) red++; }
+      if (gold < 4) continue;
+      if (cur && y - cur.y1 <= 1) Object.assign(cur, { y1: y, x1: Math.max(cur.x1, gx), red: cur.red + red });
+      else out.push((cur = { y0: y, y1: y, x1: gx, red }));
+    }
+    return out.filter((l) => l.red >= 8 && l.y1 - l.y0 < H * 0.03).map((l) => {
+      let look = '';
+      for (let x = 0, run = false; x <= l.x1; x++) {
+        let on = false;
+        for (let y = l.y0; y <= l.y1 && !on; y++) { const i = (y * W + x) * 4; on = chatGold(d[i], d[i + 1], d[i + 2]); }
+        if (on !== run) { look += (look ? ',' : '') + (x >> 2); run = on; }
+      }
+      return { ...l, look };
+    });
+  }
+  function chatInk(src, l, k = 4) { // the line, 4 times bigger, dark text on white: how far each pixel is from the line's own background
+    const pad = Math.max(2, Math.round((l.y1 - l.y0 + 1) * 0.7)), sy = Math.max(0, l.y0 - pad), sh = l.y1 + pad + 1 - sy, sw = l.x1 + 6;
+    const cv = Object.assign(document.createElement('canvas'), { width: sw * k, height: sh * k }), g = cv.getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(src, 0, sy, sw, sh, 0, 0, cv.width, cv.height);
+    const p = g.getImageData(0, 0, cv.width, cv.height), d = p.data, v = new Float32Array(d.length / 4);
+    const med = [0, 1, 2].map((c) => { const a = []; for (let i = c; i < d.length; i += 4) a.push(d[i]); a.sort((x, y) => x - y); return a[a.length >> 1]; });
+    for (let i = 0, j = 0; i < d.length; i += 4, j++) v[j] = Math.max(d[i] - med[0], d[i + 1] - med[1], d[i + 2] - med[2]);
+    const s = [...v].sort((a, b) => a - b), lo = s[Math.floor(s.length * 0.5)], hi = s[Math.floor(s.length * 0.985)];
+    for (let i = 0, j = 0; i < d.length; i += 4, j++) d[i] = d[i + 1] = d[i + 2] = 255 - Math.max(0, Math.min(255, ((v[j] - lo) * 255) / Math.max(1, hi - lo)));
+    g.putImageData(p, 0, 0);
+    return cv;
+  }
+  function levAt(a, b) { // the stretch of b closest to a: [edits, start, end]
+    let row = Array(b.length + 1).fill(0), st = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const next = [i], ns = [0];
+      for (let j = 1; j <= b.length; j++) {
+        const sub = row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1), del = row[j] + 1, ins = next[j - 1] + 1;
+        [next[j], ns[j]] = sub <= del && sub <= ins ? [sub, st[j - 1]] : del <= ins ? [del, st[j]] : [ins, ns[j - 1]];
+      }
+      row = next;
+      st = ns;
+    }
+    let e = 0;
+    for (let j = 1; j <= b.length; j++) if (row[j] < row[e]) e = j;
+    return [row[e], st[e], e];
+  }
+  const chatBest = (l, min, gap) => { l.sort((a, b) => b[1] - a[1]); const [a, b] = l; return a && a[1] >= min && (!b || a[1] - b[1] >= gap) ? a[0] : null; };
+  // a line read: { clock (s), k (the timer, '' when unsure), who }. foes: [{ name, spells: [[k, words]] }], team: your team's names.
+  // “<time> <who> (<their champion>): <enemy> used <spell>”: the enemy closest before “used”, then their spell after it
+  function chatMatch(text, foes, team) {
+    const t = /(\d{1,2})\s?[:.;,]?\s?(\d{2})/.exec(text), rest = text.slice(t ? t.index + t[0].length : 0), key = augKey(rest), [d, s, e] = levAt('used', key);
+    const raw = rest.split('(')[0].trim(), who = chatBest(team.map((n) => [n, 1 - lev(augKey(n), augKey(raw)) / Math.max(augKey(n).length, augKey(raw).length, 1)]), 0.4, 0.1)
+      || (/^[A-Za-z0-9]/.test(raw) ? raw.split(' ')[0].slice(0, 20) : '?'), out = { clock: t ? +t[1] * 60 + +t[2] : NaN, k: '', who }; // who: ? when the name doesn't read
+    if (d > 2) return out; // no “used”: “Yunara R”, “Teemo - Alive”, “has targeted”
+    const pre = key.slice(0, s), post = key.slice(e);
+    const f = chatBest(foes.map((x) => { const n = augKey(x.name); return [x, 1 - levAt(n, pre.slice(-n.length - 3))[0] / n.length]; }), 0.4, 0.15);
+    if (f) out.k = chatBest(f.spells.map(([k, w]) => { const n = augKey(w); return [k, 1 - levAt(n, post.slice(0, n.length + 3))[0] / n.length]; }), 0.3, 0.15) || '';
+    return out;
+  }
+  function chatLook(src, w, h) { // League's chat sits in the left of the screen, where the player put it
+    const W = Math.round(w * 0.36), y0 = Math.round(h * 0.2), H = Math.round(h * 0.65), cv = cp.cv || (cp.cv = document.createElement('canvas'));
+    if (cv.width !== W || cv.height !== H) Object.assign(cv, { width: W, height: H });
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    g.drawImage(src, 0, y0, W, H, 0, 0, W, H);
+    const now = performance.now();
+    for (const l of chatRows(g.getImageData(0, 0, W, H).data, W, H)) if (!(now - (cp.seen.get(l.look) || -1e9) < 8000) && cp.n < 3) { cp.seen.set(l.look, now); chatRead(cp, chatInk(cv, l)); } // a line read again 8 s on: the same words pinged later look the same
+  }
+  function chatRead(c, cv) { // Tesseract (loaded at the first line) on one line, one at a time; what it did kept for the check
+    c.n++;
+    c.ocr = c.ocr || augLoad('7', '');
+    c.q = c.q.then(() => c.ocr).then((w) => w.recognize(cv)).then(async (x) => {
+      const read = x.data.text.replace(/\s+/g, ' ').trim(), team = (league.players || []).filter((p) => p.team === mine.team).map((p) => String(p.name || '').split('#')[0]);
+      const m = chatMatch(read, (stripRows() || []).map((r) => ({ name: r.name, spells: r.spells.map((y) => [y.k, y.k.startsWith('r:') ? `R ${y.name}` : y.name]) })), team), did = cp === c ? chatPing(m) : 'after the game';
+      if (c.lines.length < 300) c.lines.push({ clock: m.clock, read, k: m.k, who: m.who, did, at: Math.round(gameNow()), pic: await new Promise((res) => cv.toBlob(res, 'image/jpeg', 0.8)) });
+    }).catch(() => {}).finally(() => c.n--);
+  }
+  function chatPing(m) { // a line read: its timer started, or why not
+    if (!m.k) return 'no match';
+    if (!Number.isFinite(m.clock) || m.clock > gameNow() + 5) return 'time unread';
+    if (gameNow() - m.clock > 20) return 'old line';
+    const id = `${m.k}@${m.clock}`;
+    if (cp.done.has(id)) return 'already read';
+    cp.done.add(id);
+    if (foeTimers().some(([, s, k]) => k === m.k && s > 0)) return 'already running'; // spam, Auto enemy Flash's, a click, a friend's
+    const cd = cooldown(m.k), end = Math.round(m.clock + cd);
+    if (!cd) return 'no cooldown';
+    addTimer(league.room, m.k, end, m.who, m.clock);
+    send({ t: 'timer', g: league.room, k: m.k, end, by: m.who, chat: m.clock });
+    gameSend({ t: 'timer', g: league.room, k: m.k, end, by: m.who, chat: m.clock });
+    return 'started';
   }
   // ---- the check after the game: each light replayed slowly, one click or key 1-5, its own guess after your answer
   const FL_MARKS = [['enemy', 'Enemy Flash'], ['ally', 'Ally Flash'], ['mine', 'My Flash'], ['no', 'Not Flash'], ['unsure', 'Not sure']];
@@ -22890,7 +23013,7 @@ dialog.wizard { transform: scale(var(--from)); }
     ['optOverlayMe', 'overlayMe'], ['optOverlayCs', 'overlayCs'], ['optOverlayToasts', 'overlayToasts'], ['optOverlayBoard', 'overlayBoard'], ['optClipBig', 'clipBig'], ['optSurround', 'surround'], ['optMutedWarn', 'mutedWarn'], ['optEchoCheck', 'echoCheck'],
     ['optTurnAlarm', 'turnAlarm'], ['optAutoLock', 'autoLock'], ['optGamePlan', 'gamePlan'], ['optSquadCoach', 'squadCoach'], ['optSpawnSounds', 'spawnSounds'], ['optRecord', 'record'], ['optHello', 'hello'], ['optShareLol', 'shareLol'], ['optItemSet', 'itemSet'], ['optThemeAuto', 'themeAuto'], ['optMotionGame', 'motionGame'],
     ['optOverlayLane', 'overlayLane'], ['optLaneBox', 'laneBox'], ['optOverlayAfter', 'overlayAfter'], ['optOverlayTft', 'overlayTft'], ['optTftAugs', 'tftAugs'], ['optMayhemAugs', 'mayhemAugs'], ['optGankCall', 'gankCall'], ['optMissCall', 'missCall'], ['optInvadeCall', 'invadeCall'], ['optMissList', 'missList'], ['optGankClock', 'gankClock'], ['optSpeakCalls', 'speakCalls'],
-    ['optFoeTimers', 'foeTimers'], ['optFlashAuto', 'flashAuto'], ['optSpikeCall', 'spikeCall'], ['optCoach', 'coach'], ['optCoachNew', 'coachNew'], ['optJgClock', 'jgClock'], ['optLaneCall', 'laneCall'], ['optObjCall', 'objCall'], ['optGrubCall', 'grubCall'], ['optCallSounds', 'callSounds'], ['optTeamCall', 'teamCall'], ['optFightCheck', 'fightCheck'], ['optAskVoice', 'askVoice'],
+    ['optFoeTimers', 'foeTimers'], ['optFlashAuto', 'flashAuto'], ['optChatPings', 'chatPings'], ['optSpikeCall', 'spikeCall'], ['optCoach', 'coach'], ['optCoachNew', 'coachNew'], ['optJgClock', 'jgClock'], ['optLaneCall', 'laneCall'], ['optObjCall', 'objCall'], ['optGrubCall', 'grubCall'], ['optCallSounds', 'callSounds'], ['optTeamCall', 'teamCall'], ['optFightCheck', 'fightCheck'], ['optAskVoice', 'askVoice'],
     ['optDeadTips', 'deadTips'], ['optOverlayBuy', 'overlayBuy'], ['optOverlayWin', 'overlayWin'], ['optWatchMates', 'watchMates'], ['optLendScreen', 'lendScreen'], ['optAutoShare', 'autoShare'], ['optRoomScreen', 'roomScreen'], ['optRoomSound', 'roomSound'], ['optShareFilter', 'shareFilter'], ['optLetPoint', 'letPoint'], ['optHistory', 'history'],
     ['optHookGames', 'hookGames'], ['optHookClips', 'hookClips'], ['optLolStatus', 'lolStatus'], ['optGameVideo', 'gameVideo'], ['optRecMic', 'recMic'], ['optClipsAll', 'clipsAll'], ['optAionRec', 'aionRec'], ['optAionBoss', 'aionBoss'], ['optGameHigh', 'gameHigh']]) {
     $(id).checked = opts[k];
@@ -22898,7 +23021,7 @@ dialog.wizard { transform: scale(var(--from)); }
   }
   $('discordRow').hidden = !DISCORD_APP || !(client && client.discord);
   $('attenRow').hidden = !client;
-  for (const [id, ok] of [['optAtten', client && client.attenuate], ['optFront', client && client.front], ['optCombo', client && client.combo], ['optGameVideo', client && client.gameVideo], ['optFlashAuto', client && client.flashMarks && boardOk()], ...['optOverlayBoard', 'optOverlayAfter', 'optMapNudge', 'optJgCall', 'optGankCall', 'optMissCall', 'optInvadeCall', 'optMissList', 'optGankClock', 'optLaneBox', 'optSpeakCalls', 'optCallVoice', 'optSpikeCall', 'optCoach', 'optCoachNew', 'optJgClock', 'optLaneCall', 'optObjCall', 'optGrubCall', 'optCallSounds', 'optCallVol', 'optTeamCall', 'optFightCheck', 'optDeadTips', 'optWatchMates', 'optTftAugs', 'optMayhemAugs'].map((x) => [x, boardOk()])]) {
+  for (const [id, ok] of [['optAtten', client && client.attenuate], ['optFront', client && client.front], ['optCombo', client && client.combo], ['optGameVideo', client && client.gameVideo], ['optFlashAuto', client && client.flashMarks && boardOk()], ['optChatPings', client && client.flashMarks && boardOk()], ...['optOverlayBoard', 'optOverlayAfter', 'optMapNudge', 'optJgCall', 'optGankCall', 'optMissCall', 'optInvadeCall', 'optMissList', 'optGankClock', 'optLaneBox', 'optSpeakCalls', 'optCallVoice', 'optSpikeCall', 'optCoach', 'optCoachNew', 'optJgClock', 'optLaneCall', 'optObjCall', 'optGrubCall', 'optCallSounds', 'optCallVol', 'optTeamCall', 'optFightCheck', 'optDeadTips', 'optWatchMates', 'optTftAugs', 'optMayhemAugs'].map((x) => [x, boardOk()])]) {
     if (!ok) { $(id).disabled = true; $(id).parentElement.append(Object.assign(document.createElement('span'), { className: 'hint', textContent: ' (comes with the next app update)' })); }
   }
   $('optOverlayAny').value = ['full', 'always', 'off'].includes(opts.overlayAny) ? opts.overlayAny : 'full';
@@ -23113,6 +23236,12 @@ dialog.wizard { transform: scale(var(--from)); }
   // ---- what's new in each update: once after it comes out (for those who had the app before), and from Settings or
   // the version in the status bar any time
   const NEWS = [
+    [262, 'December 3: timers from chat pings', [
+      'When you or a teammate pings an enemy’s spell in chat, like “Teemo used Flash” or “Lulu used R - Wild Growth”, that timer starts on your enemy spell strip by itself, counted from the time on the chat line, and on Premade friends’ strips in your game.',
+      'Its letter is blue: the first letter of who pinged it. Hover it to see who and when, and click it to turn it off for everyone.',
+      'Only the first ping counts. Spam, old lines that show again when you open chat, and timers already running (Auto enemy Flash’s too) change nothing.',
+      'Turn it on in Settings, Overlay, In game, under Enemy spell strip. Each line it reads is saved under Flash marks, so your next games can tune it.',
+    ]],
     [261, 'December 2: Stats counts every game Riot keeps', [
       'League’s client only ever gave Premade your last 20 games. Premade now loads every game Riot keeps for each of your accounts, about 2 years back, in the background while it’s open, and keeps them on your PC. It stops in champ select and games, and after the first load it only asks for your new games.',
       'Stats opens on All, with a This season button (since the January rank reset), and says how many games and from when. While the first load runs, a line shows how far it got.',
@@ -24644,6 +24773,8 @@ dialog.wizard { transform: scale(var(--from)); }
         'Off until you turn it on: Settings, Overlay, In game. Teammates in your game share it without being in your room.', '#optFoeTimers', 'app'],
       ['Auto enemy Flash', 'When an enemy Flashes on your screen, Premade starts their Flash on your enemy spell strip by itself, with a gold A, and on the strips of Premade friends in your game (theirs come to yours the same way; one turned off goes off for everyone). It knows who from their minimap icon jumping, or from whose icon was where the light was on your screen; when it can’t tell, their faces show by the strip for 10 seconds to click. After the game, a Flash check replays every Flash-like light it saw for one click or key 1 to 5 each, then shows how it did, and it re-tunes itself on your answers, kept only when it scores better. Your answers and the replays are saved in Clips’ Games folder, under Flash marks.',
         'Off until you turn it on: Settings, Overlay, In game, under Enemy spell strip (Windows app 1.55).', '#optFlashAuto, #flashDlg', 'app'],
+      ['Timers from chat pings', 'When you or a teammate pings an enemy’s spell in League’s chat (“Teemo used Flash”, “Lulu used R - Wild Growth”), Premade reads the line off your screen and starts that timer on your enemy spell strip, from the time printed on the line, with a blue letter of who pinged it, and on Premade friends’ strips in your game. Only the first ping counts: spam, old lines shown again when you open chat, and a timer already running (Auto enemy Flash’s too) change nothing. Lines without “used”, like “Yunara R”, start nothing. Every line it read is saved under Flash marks, so it can be checked and tuned.',
+        'Off until you turn it on: Settings, Overlay, In game, under Enemy spell strip. Hover a blue letter to see who pinged it and when; a click turns it off for everyone.', '#optChatPings', 'app'],
       ['Teammates’ callouts', 'Say “Premade, mid missing” or tap Missing on your phone, and every Premade teammate in your game sees “Kai: Zed missing from mid” with your letter, and you see theirs.',
         'Off until you turn it on: Settings, Callouts, From your team.', '#optTeamCall', 'app'],
       ['Fight check', 'A minute before Dragon, the Herald and Baron, the line at the top of your screen says for 8 seconds: “Dragon in 1:00. Ults 2 of 5 up, their Flash 2 of 5 down”. Ults up: the green dots League shows above your 4 teammates’ portraits, read from your screen, plus your own R. Their Flash down: the Flash timers on your enemy spell strip. Ults are left out until someone on your team is level 6. Read out only with Read them out loud.',
@@ -24730,7 +24861,7 @@ dialog.wizard { transform: scale(var(--from)); }
   remoteCheck();
   // each second's jobs (positions go stale even when no message arrives); one that throws doesn't stop the ones after
   // it (the voices' fade is 4th), and says so once
-  const TICK = [swapTick, applyFx, statusTick, volumes, trackCheck, gameCheck, gamesTick, autoPick, autoShare, pushDiscord, leagueTick, goldTick, clipsCheck, augTick, dpsTick, crumbTick, clipMoments, voiceCheck, micIdle, spawnTick, patchWatch, timerTick, flashTick, spikeTick, objTick, fightTick, sqGoalTick, windowTick, coachTick, laneTick, jgClockTick, camTick, lendTick, seeTick, groupTick], tickErr = new Set();
+  const TICK = [swapTick, applyFx, statusTick, volumes, trackCheck, gameCheck, gamesTick, autoPick, autoShare, pushDiscord, leagueTick, goldTick, clipsCheck, augTick, dpsTick, crumbTick, clipMoments, voiceCheck, micIdle, spawnTick, patchWatch, timerTick, flashTick, pingTick, spikeTick, objTick, fightTick, sqGoalTick, windowTick, coachTick, laneTick, jgClockTick, camTick, lendTick, seeTick, groupTick], tickErr = new Set();
   setInterval(() => { for (const f of TICK) try { f(); } catch (err) { if (!tickErr.has(f)) { tickErr.add(f); console.warn(`${f.name}:`, err); clog(`${f.name} failed: ${err.message}`); } } }, 1000);
   document.addEventListener('visibilitychange', render);
   addEventListener('resize', render);
@@ -24766,6 +24897,8 @@ dialog.wizard { transform: scale(var(--from)); }
     flash: () => ({ on: flashOn(), fl: fl && { lights: fl.lights.map(({ pic, ...x }) => x), ask: flashAsk(), slot: fl.f.flashSlot }, game: flashGame && flashGame.lights.map(({ pic, ...x }) => x) }),
     flashLight: (l, foes, boxes) => { if (fl) { if (foes && share) share.foes = { room: league.room, list: foes }; if (share) share.boxes = boxes || []; fl.caps.set(l.id, { x: 0, y: 0, cv: document.createElement('canvas') }); flashLight(l); } }, // a light as the finder says it, past the screen
     flashStop: () => flashStop(),
+    chatMatch: (text, foes, team) => chatMatch(text, foes, team), chatRows: (d, W, H) => chatRows(d, W, H).map(({ y0, y1, x1, look }) => ({ y0, y1, x1, look })), chatInk: (src, l) => chatInk(src, l), // What's new 262
+    chat: () => cp && { lines: cp.lines.map(({ pic, ...x }) => x), ocr: !!cp.ocr, s: cp.s === share }, chatStop: () => cp && chatStop(), chatPing: (m) => cp && chatPing(m),
     said: (p) => heardTimer(p),
     fight: () => ({ ...fight, said: [...fight.said] }), // What's new 243: the dots read, your R, the checks said
     readDots: (src, w, h, sq) => { readDots({ sq, dsq: sq }, src, w, h); return { dots: fight.dots, r: fight.r }; }, // a frame in place of the share // a voice phrase as heard (What's new 242: the shotcaller phrases)
