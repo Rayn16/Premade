@@ -10,7 +10,7 @@ const text = (s) => JSON.parse(`"${s}"`); // a script string's escaped text, as 
 export function deepAram(html) {
   const patch = /<meta name="description" content="[^"]*?patch (\d+\.\d+)/i.exec(html)?.[1] || '';
   const rows = [];
-  for (const m of html.matchAll(/\\"id\\":(\d+),\\"name\\":\\"((?:[^\\"\\\\]|\\\\.)*)\\",\\"tags\\":\[[^\]]*\],\\"rarity\\":\\"(silver|gold|prismatic)\\",\\"pickRate\\":([0-9.]+)(.*?)\\"deepScore\\":([0-9]+),\\"href\\":\\"\/augments\/([^\\"]+)\\"/g)) {
+  for (const m of html.matchAll(/\\"id\\":(\d+),\\"name\\":\\"((?:[^\\"\\\\]|\\\\.)*)\\",\\"tags\\":\[[^\]]*\],\\"rarity\\":\\"(silver|gold|prismatic)\\",\\"pickRate\\":([0-9.]+)(.*?)\\"deepScore\\":([0-9]+),[^{}]*?\\"href\\":\\"\/augments\/([^\\"]+)\\"/g)) {
     let name;
     try { name = text(m[2]); } catch { continue; }
     const score = +m[6], lift = /\\"lift\\":(-?[0-9.]+(?:e-?[0-9]+)?)/.exec(m[5]);
