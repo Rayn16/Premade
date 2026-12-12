@@ -812,7 +812,7 @@ ipcMain.handle('front-app', (e) => {
   try {
     if (!frontApi) {
       const l = require('koffi').load('user32.dll');
-      frontApi = { rect: l.func('int __stdcall GetWindowRect(void* w, _Out_ int32_t* r)'), cls: l.func('int __stdcall GetClassNameW(void* w, _Out_ uint16_t* buf, int max)'), r: new Int32Array(4), buf: new Uint16Array(64) };
+      frontApi = { rect: l.func('int __stdcall GetWindowRect(void* w, _Out_ int32_t* r)'), cls: l.func('int __stdcall GetClassNameW(void* w, _Out_ uint16_t* buf, int max)'), text: l.func('int __stdcall GetWindowTextW(void* w, _Out_ uint16_t* buf, int max)'), r: new Int32Array(4), buf: new Uint16Array(64) };
     }
     // hid (app 1.53): Premade's window can't be seen, minimized, in the tray or under a game that fills its screen
     const u = ctlUser32(), w = u.fg(), hid = !win || win.isDestroyed() || win.isMinimized() || !win.isVisible();
@@ -820,10 +820,14 @@ ipcMain.handle('front-app', (e) => {
     if (u.thread(w) === process.pid) return { full: false, mine: true, hid };
     const n = frontApi.cls(w, frontApi.buf, 64), name = String.fromCharCode(...frontApi.buf.subarray(0, Math.max(0, n)));
     if (!frontApi.rect(w, frontApi.r) || name === 'Progman' || name === 'WorkerW') return { full: false, mine: false, hid }; // the desktop fills the screen too
+    // val (app 1.59, Valorant clips): Valorant's window is in front, known by its title alone ("VALORANT"), so nothing
+    // opens Valorant's process: Vanguard guards it, and Premade stays away from it
+    // ponytail: by title; if Riot renames the window, its process name from a process list (tasklist) instead
+    const val = /^VALORANT$/.test(String.fromCharCode(...frontApi.buf.subarray(0, Math.max(0, frontApi.text(w, frontApi.buf, 64)))).trim());
     const [left, top, right, bottom] = frontApi.r, b = screen.screenToDipRect(null, { x: left, y: top, width: right - left, height: bottom - top }), d = screen.getDisplayMatching(b);
     const full = b.x <= d.bounds.x + 1 && b.y <= d.bounds.y + 1 && b.x + b.width >= d.bounds.x + d.bounds.width - 1 && b.y + b.height >= d.bounds.y + d.bounds.height - 1;
     if (full && (!frontDisplay || frontDisplay.id !== d.id)) { frontDisplay = d; replaceOverlay(); }
-    return { full, mine: false, hid: hid || (full && d.id === screen.getDisplayMatching(win.getBounds()).id) };
+    return { full, mine: false, hid: hid || (full && d.id === screen.getDisplayMatching(win.getBounds()).id), val };
   } catch (err) { console.error('front-app:', err.message); return null; }
 });
 ipcMain.on('overlay', (e, s) => {

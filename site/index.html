@@ -26,6 +26,7 @@
     r.toggle('just-league', just);
     r.toggle('no-aion', plays !== null && !plays.split(',').includes('aion'));
     r.toggle('no-re4', plays !== null && !!get('lpc-plays-re4') && !plays.split(',').includes('re4'));
+    r.toggle('no-val', !get('lpc-val-seen')); // What's new 266: Valorant only on a PC where it has run
   };
   lpcRoot();
 </script>
@@ -167,7 +168,7 @@ a { color: var(--link); }
 .phone .rail .rlist { flex: 1; flex-direction: row; justify-content: space-around; }
 /* What's new 184: Aion 2 and RE4 co-op only if you play them; Just League: League's list only, with Settings
    at its foot and the Premade wordmark on top, no League/Premade button */
-.no-aion .rail [data-view="aion"], .no-re4 .rail [data-view="re4"], .just-league :is(#leagueNav, #optPlays, #premadeList, #brandL) { display: none !important; }
+.no-aion .rail [data-view="aion"], .no-re4 .rail [data-view="re4"], .no-val .rail [data-view="val"], .just-league :is(#leagueNav, #optPlays, #premadeList, #brandL) { display: none !important; }
 .just-league :is(#leagueList, #brandP)[hidden] { display: flex !important; } /* from the first paint, before the page's script runs */
 .just-league:not(.booted) main > .view { visibility: hidden; } /* no Rooms page before Profile opens */
 .just-league:not(.in-room) .rooms-only { display: none !important; } /* What's new 207: no voice outside a room (the mic, Settings, Voice, rooms-only rows) */
@@ -2633,6 +2634,7 @@ dialog.wizard { transform: scale(var(--from)); }
     <button class="nav pc-only" type="button" data-view="help"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M10 8l4 3-2 .5-1 2z"/></svg><span>Remote help</span></button>
     <button class="nav lcu-only" type="button" data-view="record"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg><span>Recording</span></button>
     <button class="nav" type="button" data-view="aion"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V9M12 9C9 5 5 4 2 5c1 4 4 7 10 8M12 9c3-4 7-5 10-4-1 4-4 7-10 8"/></svg><span>Aion 2</span></button>
+    <button class="nav client-only" type="button" data-view="val"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></svg><span>Valorant</span></button>
     <button class="nav client-only" type="button" data-view="re4"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="4"/><circle cx="16" cy="12" r="4"/></svg><span>RE4 co-op</span></button>
     <button class="nav" type="button" data-view="settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg><span>Settings</span></button>
     </div>
@@ -3968,6 +3970,18 @@ dialog.wizard { transform: scale(var(--from)); }
         <p id="recsNote" class="hint"></p>
         <ul id="recList" class="clips vidlist"></ul>
         <div class="toolbar"><button id="recsFolder" class="btn small" type="button">Open the folder</button></div>
+      </section>
+    </section>
+
+    <section class="view" data-view="val" aria-label="Valorant" hidden>
+      <header class="pagehead"><div><h1 class="title">Valorant</h1></div></header>
+      <div class="clipstrip" aria-label="Valorant clip settings">
+        <span class="keyrow"><span class="hint">Clip key</span><kbd id="kValClip"></kbd><button class="btn small" type="button" data-key="clip">Change</button></span>
+      </div>
+      <section class="panel" aria-labelledby="h-val">
+        <h2 id="h-val" class="ph">Your matches</h2>
+        <p id="valNote" class="hint"></p>
+        <div id="valGrid" class="cgames"></div>
       </section>
     </section>
 
@@ -9674,6 +9688,7 @@ dialog.wizard { transform: scale(var(--from)); }
     if (name === 'stats') renderStats();
     if (name === 'clips') { loadClips(); loadVids(); } // again: a game's row shows its match video (renderVids draws the rows)
     if (name === 'record') loadVids();
+    if (name === 'val') loadClips();
     if (name === 'settings') { loadScreens(); serverStats(); setSec(store.get('lpc-setsec') || 'overlay'); }
     if (name === 'tft') renderTft();
     if (name === 'squad') renderSquadPage();
@@ -13487,8 +13502,24 @@ dialog.wizard { transform: scale(var(--from)); }
   // Clip anywhere (Rayan, 2026-10-29: "make it work in everything not just league"): the same recording outside League
   // too, of the screen the app shares (main.js's chosen); its clips are named "Screen clip ..." and listed on the Recording page
   const clipsOn = () => !!(opts.clips || opts.clipsAll), isAny = (n) => /^Screen clip /.test(n);
+  // Valorant clips (What's new 266, app 1.59): the app's frontApp says when Valorant's window is in front (asked every
+  // 5 s while clips are on); from then until 10 minutes after it was last in front, the screen is kept as in a League
+  // game, Clip anywhere or not, and its clips go on the Valorant page, one row each time Valorant opens (valGame).
+  // ponytail: "open" = in front in the last 10 minutes, no process list; the screen reader (267) will split matches
+  let valAt = -Infinity, valGame = 0, fullAt = -Infinity;
+  const valOpen = () => performance.now() - valAt < 600e3, isVal = (n) => /^v/.test(String((clipMeta[n] || {}).g)) || /^Valorant /.test(n);
+  setInterval(() => {
+    if (!client || !client.frontApp || !(opts.clips || (opts.clipVoice && opts.clipsAll))) return;
+    client.frontApp().then((f) => {
+      if (f && f.full) fullAt = performance.now(); // What's new 236: for “Premade, clip that” outside League
+      if (!f || !f.val) return;
+      if (!valOpen()) valGame = Date.now();
+      valAt = performance.now();
+      if (!store.get('lpc-val-seen')) { store.set('lpc-val-seen', '1'); lpcRoot(); }
+    }, () => {});
+  }, 5000);
   function clipsCheck() {
-    const vid = vidOn(), kind = `${clipsOn()} ${vid} ${!!screenRec}`, want = !!(client && client.clip && (vid || opts.clipsAll || (opts.clips && league)));
+    const vid = vidOn(), kind = `${clipsOn()} ${vid} ${!!screenRec}`, want = !!(client && client.clip && (vid || opts.clipsAll || (opts.clips && (league || valOpen()))));
     if (recorder && (!want || recorder.kind !== kind)) stopRec(); // over, or a setting changed: again with it
     if (want && !recorder) startRec(kind);
   }
@@ -14269,7 +14300,7 @@ dialog.wizard { transform: scale(var(--from)); }
     const r = recorder;
     if (!r || !r.mr || !r.head || !clipsOn() || r.saving) return void ((why === 'key' || why === 'voice') && notify(r && r.saving ? 'Still saving the last clip…' : clipsOn() ? 'Clips are kept during a game, or anywhere with Clip anywhere on the Recording page.' : 'Clips are off: turn them on in Settings, Clips, or Clip anywhere on the Recording page.', true));
     r.saving = true;
-    const lol = !!league;
+    const lol = !!league, val = !lol && valOpen();
     try {
       await new Promise((res) => { r.flushed = res; r.mr.requestData(); setTimeout(res, 2000); });
       for (let i = 0; i < 20 && r.parts.some((p) => p.blob instanceof Blob); i++) await sleep(50); // What's new 236: the last second on its way to the ring
@@ -14289,12 +14320,13 @@ dialog.wizard { transform: scale(var(--from)); }
       const out = cutClip(head, body, secs);
       // "Yasuo triple kill 21-04": the champion, the moment and the time, so the file says what it is wherever it goes
       const d = new Date(), what = (why === 'multi' && MULTI_TAG[Math.min(5, n)]) || CLIP_TAG[why] || 'clip';
-      const stem = `${lol ? String((league.me && league.me.champName) || 'League').replace(/[\\/:*?"<>|.\x00-\x1f]/g, '').trim() || 'League' : 'Screen'} ${what} ${two(d.getHours())}-${two(d.getMinutes())}`;
+      const stem = `${lol ? String((league.me && league.me.champName) || 'League').replace(/[\\/:*?"<>|.\x00-\x1f]/g, '').trim() || 'League' : val ? 'Valorant' : 'Screen'} ${what} ${two(d.getHours())}-${two(d.getMinutes())}`;
       let name = out && (await client.clip(out, client.clips ? await shot(r.stream.getVideoTracks()[0]) : undefined, undefined, stem));
       if (!name) throw new Error('nothing to save');
-      if (!lol && /^Clip /.test(name)) name = (await client.clipRename(name, name.replace(/^Clip /, 'Screen clip ').replace(EXT, '')).catch(() => '')) || name; // an app before 1.48 names it itself; for the Recording page
+      if (!lol && !val && /^Clip /.test(name)) name = (await client.clipRename(name, name.replace(/^Clip /, 'Screen clip ').replace(EXT, '')).catch(() => '')) || name; // an app before 1.48 names it itself; for the Recording page
       keepKda(name);
-      clipMeta[name] = { g: lol ? keepGame(r) : 0, w: why, ...(n && { n }) };
+      if (val && !clipGames[`v${valGame}`]) clipGames[`v${valGame}`] = { val: 1, at: valGame }; // this Valorant session's row
+      clipMeta[name] = { g: lol ? keepGame(r) : val ? `v${valGame}` : 0, w: why, ...(n && { n }) };
       saveMeta();
       clipNames.unshift(name);
       if (curGame) curGame.clips = (curGame.clips || 0) + 1; // for the card after the game
@@ -14347,8 +14379,6 @@ dialog.wizard { transform: scale(var(--from)); }
   // What's new 236: Clip anywhere records all the time, so the model used to stay loaded all day (Rayan's PC, 27 Nov:
   // most of the 160 MB it adds). Outside League games it's loaded now only while an app fills its screen in front (a
   // game in Borderless or full screen: the app's frontApp, asked every 5 s just for this) and for 5 minutes after.
-  let fullAt = -Infinity;
-  setInterval(() => { if (opts.clipVoice && opts.clipsAll && client && client.frontApp) client.frontApp().then((f) => { if (f && f.full) fullAt = performance.now(); }, () => {}); }, 5000);
   const SAY = 'Premade, clip that';
   const micWhere = () => (opts.justLeague && !peer ? 'Windows’ sound settings' : 'Settings, Voice'); // Just League has no Voice section outside a room (What's new 207)
   let vosk = null, ear = null, fired = false, testing = null, asking = null, recording = false, voiceErr = '', voiceBusy = null;
@@ -14357,7 +14387,7 @@ dialog.wizard { transform: scale(var(--from)); }
   const phrases = () => [SAY, opts.clipPhrase].filter((p) => words(p).split(' ').length >= 2);
   const saidIn = (text) => phrases().find((p) => ` ${words(text)} `.includes(` ${words(p)} `));
   const quoted = (ps, or) => ps.map((p) => `“${p}”`).reduce((all, p, i) => all + (i === ps.length - 1 ? or : ', ') + p); // A, B and C
-  const voiceWant = () => !!testing || !!asking || recording || (!voiceErr && ((opts.clipVoice && clipsOn() && !!recorder && !recorder.failed && (!!league || performance.now() - fullAt < 300e3)) || ((opts.foeTimers || opts.askVoice) && !!league))); // and enemy timers, Ask Premade
+  const voiceWant = () => !!testing || !!asking || recording || (!voiceErr && ((opts.clipVoice && clipsOn() && !!recorder && !recorder.failed && (!!league || valOpen() || performance.now() - fullAt < 300e3)) || ((opts.foeTimers || opts.askVoice) && !!league))); // and enemy timers, Ask Premade
   const vendor = (f) => new URL('vendor/vosk/' + f, location.href).href;
   const voiceOn = () => (voiceBusy = voiceBusy || voiceStart().finally(() => { voiceBusy = null; }));
   async function voiceStart() {
@@ -14643,11 +14673,13 @@ dialog.wizard { transform: scale(var(--from)); }
     if (gone.length) notify(`Moved ${gone.length} old clip${gone.length > 1 ? 's' : ''} to the Recycle Bin, to keep the clips folder under ${opts.clipCap} GB.`, true);
   }
   function renderClips() {
-    const g = hasGallery(), lol = gallery.filter((c) => !isAny(c.name)), n = g ? lol.length : clipNames.length;
+    const g = hasGallery(), lol = gallery.filter((c) => !isAny(c.name) && !isVal(c.name)), n = g ? lol.length : clipNames.length, vals = g ? gallery.filter((c) => isVal(c.name)) : [];
     $('clipGrid').hidden = !g;
     $('clipList').hidden = g;
-    if (g) $('clipGrid').replaceChildren(...clipRows(gallery.filter((c) => !isAny(c.name) || clipMeta[c.name])));
+    if (g) $('clipGrid').replaceChildren(...clipRows(gallery.filter((c) => (!isAny(c.name) || clipMeta[c.name]) && !isVal(c.name))));
     else $('clipList').replaceChildren(...clipNames.slice(0, 10).map((c) => Object.assign(document.createElement('li'), { textContent: c })));
+    $('valGrid').replaceChildren(...clipRows(vals, true)); // What's new 266: the Valorant page
+    $('valNote').textContent = !clipsOn() ? 'Clips are off (Settings, Clips).' : vals.length ? '' : `No clips yet. In a Valorant match, press ${keys.clip || 'the clip key'}${opts.clipVoice ? ` or say “${SAY}”` : ''}.`;
     $('anyGrid').replaceChildren(...(g ? gallery.filter((c) => isAny(c.name)).map(clipCard) : [])); // Clip anywhere's, on the Recording page
     $('anyNote').textContent = !client ? 'Clip anywhere needs the Premade app.' : !opts.clipsAll ? '' : `Press ${keys.clip || 'the clip key'} in any app or game${opts.clipVoice ? `, or say “${SAY}” in a game or an app that fills your screen` : ''}.${opts.clipVoice ? '' : ' Turn on Clips by voice in Settings, Clips, to say it.'} Clips from outside League are listed here.`;
     // a search and date filter over the cards, and how full the folder is (the big picked clip of the Open Design layout
@@ -14686,17 +14718,17 @@ dialog.wizard { transform: scale(var(--from)); }
   // from before rows by game, is a row of its own. Make a reel joins a game's clips into one video. Clips from before
   // this (and Clip anywhere's, from outside League) sit in a row a day.
   const openRows = new Set(); // the rows you opened, still open when the page draws them again
-  function clipRows(list) {
+  function clipRows(list, val) { // val: the Valorant page's rows, no match videos
     const rows = new Map(), row = (key, r) => rows.get(key) || rows.set(key, { key, ...r, clips: [] }).get(key);
     for (const c of list) {
       const m = clipMeta[c.name], g = m && m.g && clipGames[m.g];
       row(g ? `g${m.g}` : `${isAny(c.name) ? 'any' : 'old'}${new Date(c.at).toDateString()}`, { g, any: isAny(c.name), at: g ? g.at : c.at }).clips.push(c);
     }
-    for (const v of vidsList) if (!isRec(v.name)) {
+    if (!val) for (const v of vidsList) if (!isRec(v.name)) {
       const id = Object.keys(clipGames).find((k) => clipGames[k].v === v.name);
       row(id ? `g${id}` : v.name, { g: id && clipGames[id], at: id ? clipGames[id].at : v.at }).vid = v;
     }
-    for (const k of openRows) if (!rows.has(k)) openRows.delete(k);
+    for (const k of openRows) if (k.startsWith('gv') === !!val && !rows.has(k)) openRows.delete(k); // the other page's stay
     const out = [], today = new Date().setHours(0, 0, 0, 0);
     let lastDay = '';
     for (const r of [...rows.values()].sort((a, b) => b.at - a.at)) {
@@ -14733,9 +14765,9 @@ dialog.wizard { transform: scale(var(--from)); }
     }
     if (c) head.append(Object.assign(document.createElement('img'), { src: champPic(c.id), alt: '', className: 'cgchamp' }));
     const title = document.createElement('b');
-    title.textContent = r.g || r.vid ? (c && c.name) || 'League game' : r.any ? 'Screen clips' : 'Clips';
+    title.textContent = r.g && r.g.val ? 'Valorant' : r.g || r.vid ? (c && c.name) || 'League game' : r.any ? 'Screen clips' : 'Clips';
     if (r.g && r.g.r) title.append(' ', Object.assign(document.createElement('span'), { className: r.g.r === 'Win' ? 'cgwin' : 'cgloss', textContent: r.g.r === 'Win' ? 'Win' : 'Loss' }));
-    who.append(title, Object.assign(document.createElement('span'), { className: 'sub', textContent: (r.g ? [`${r.g.k} / ${r.g.d} / ${r.g.a}`, r.g.q, when, len && mmss(len), n] : r.vid ? [vk && `${vk.k} / ${vk.d} / ${vk.a}`, when, len && mmss(len), n] : [r.any ? 'Clip anywhere, outside League' : '', when, n]).filter(Boolean).join(' · ') }));
+    who.append(title, Object.assign(document.createElement('span'), { className: 'sub', textContent: (r.g && r.g.val ? [when, n] : r.g ? [`${r.g.k} / ${r.g.d} / ${r.g.a}`, r.g.q, when, len && mmss(len), n] : r.vid ? [vk && `${vk.k} / ${vk.d} / ${vk.a}`, when, len && mmss(len), n] : [r.any ? 'Clip anywhere, outside League' : '', when, n]).filter(Boolean).join(' · ') }));
     head.append(who);
     if (r.clips.length) {
       const pics = Object.assign(document.createElement('span'), { className: 'cgpics' });
@@ -14759,13 +14791,13 @@ dialog.wizard { transform: scale(var(--from)); }
       });
     }
     if (r.g && r.clips.length > 1 && client.clipReel) {
-      const b = Object.assign(document.createElement('button'), { className: 'btn small', type: 'button', textContent: 'Make a reel of this game' });
+      const b = Object.assign(document.createElement('button'), { className: 'btn small', type: 'button', textContent: r.g.val ? 'Make a reel of this match' : 'Make a reel of this game' });
       box(side, 'div', 'toolbar', b);
       b.addEventListener('click', async () => {
         b.disabled = true;
         b.textContent = 'Making the reel…';
         const d = new Date(r.g.at), first = r.clips[r.clips.length - 1].name;
-        const name = await client.clipReel(r.clips.filter((x) => (clipMeta[x.name] || {}).w !== 'reel').map((x) => x.name).reverse(), `${(c && c.name.replace(/[\\/:*?"<>|.]/g, '')) || 'League'} reel ${two(d.getHours())}-${two(d.getMinutes())}`).catch(() => '');
+        const name = await client.clipReel(r.clips.filter((x) => (clipMeta[x.name] || {}).w !== 'reel').map((x) => x.name).reverse(), `${(c && c.name.replace(/[\\/:*?"<>|.]/g, '')) || (r.g.val ? 'Valorant' : 'League')} reel ${two(d.getHours())}-${two(d.getMinutes())}`).catch(() => '');
         if (name) { clipMeta[name] = { g: clipMeta[first].g, w: 'reel' }; saveMeta(); keepKda(name, first); }
         notify(name ? `Reel saved: ${name}` : 'Couldn’t make the reel. It needs FFmpeg, which Premade fetches with your first clip: try again in a minute.', true);
         loadClips();
@@ -22915,7 +22947,7 @@ dialog.wizard { transform: scale(var(--from)); }
   function renderKeys() {
     $('kMute').textContent = keys.mute || 'Off';
     $('kShow').textContent = keys.show || 'Off';
-    $('kClip').textContent = keys.clip || 'Off';
+    $('kClip').textContent = $('kValClip').textContent = keys.clip || 'Off';
     $('kRec').textContent = keys.rec || 'Off';
     $('kOverlay').textContent = keys.overlay || 'Off';
     $('kBoard').textContent = keys.board || 'Off';
@@ -23342,6 +23374,9 @@ dialog.wizard { transform: scale(var(--from)); }
   // ---- what's new in each update: once after it comes out (for those who had the app before), and from Settings or
   // the version in the status bar any time
   const NEWS = [
+    [266, 'December 12: Valorant clips', [
+      'Playing Valorant with Premade open? Press the clip key (Ctrl+Shift+K) or say “Premade, clip that” in a match, and the last part of your screen saves as a clip, even with Clip anywhere off. Valorant clips get their own Valorant page in the menu, under Aion 2, a row each time you play. The page shows only on a PC where Valorant has run. It needs the app’s update, 1.59.',
+    ]],
     [265, 'December 12: The pick helper says why it’s missing', [
       'In champ select, when the pick helper can’t show (our server’s high elo numbers haven’t loaded yet or it didn’t answer), the Picks tab now says so instead of showing only the bans. Premade’s log notes when our server stops answering.',
     ]],
@@ -24849,6 +24884,8 @@ dialog.wizard { transform: scale(var(--from)); }
         'Recording in the menu: Your recordings. Runs recorded from this update on have it.', '#recList', 'app'],
       ['Clip anywhere', 'The clip key saves a clip in any app or game, not only League, and “Premade, clip that” in any game or app that fills your screen, from the last part of your screen with what you heard and your mic. Its speech recognition is in memory only then, and for 5 minutes after. Those clips are listed on the Recording page; League’s stay on the Clips page.',
         'Recording in the menu: tick Clip anywhere. Clips by voice is turned on in Settings, Clips, on the Clips page.', '#optClipsAll, #anyBox', 'app'],
+      ['Valorant clips', 'While Valorant is open, Premade keeps the last part of your screen, as in a League game, so the clip key and “Premade, clip that” save a Valorant clip, Clip anywhere on or not. They go on the Valorant page, a row each time you play, with Copy, Save, Rename, Bin and Make a reel. Valorant shows in the menu only on a PC where it has run. Premade knows Valorant from its window alone, never its files or memory.',
+        'Play Valorant with Premade open and press Ctrl+Shift+K, or say “Premade, clip that”. Valorant in the menu, under Aion 2.', '#kValClip, #valGrid', 'app'],
       ['Whole matches and highlights', 'Every game but Practice Tool recorded by itself, with what you heard and your mic, and its highlights (your kills, multikills and deaths, Aces, objectives, towers) to watch one by one or one after another. Each is a card with a picture from the game, its length, when, its size and how many highlights. Save the cut keeps one as a clip. After the days you pick it goes to the Recycle Bin. Keep only the highlights (on by default) cuts each game down to its highlights when it ends, so a game takes a fraction of the several GB it took whole. A video Premade was still finishing when it closed is finished at the next start, and half-made files a day old go to the Recycle Bin.',
         'Off until you tick it: Record every match, in the strip at the top of the Clips page. Untick Keep only the highlights beside it to keep whole games.', '#optGameVideo, #optGameHigh, #vidBox', 'app'],
     ]],
