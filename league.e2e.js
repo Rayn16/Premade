@@ -1637,6 +1637,7 @@ const leagueData = (over = {}) => ({
     assert.deepStrictEqual(await slots('dUs'), ['Garen +0.2 (hovering)', '?', '? (you)', '?', 'Thresh +0.0 (hovering)']);
     assert.deepStrictEqual(await slots('dThem'), ['?', '?', 'Zed +0.1', '?', '?'], 'Zed guessed in the middle');
     assert.deepStrictEqual([await text(pc, '#dUsScore'), await text(pc, '#dThemScore')], ['+0.2', '+0.1']);
+    assert(await pc.locator('#advWait').isHidden(), 'no waiting note while the pick helper shows (What’s new 265)');
     assert.strictEqual(await text(pc, '#csTurn'), 'Your turn to pick.');
     // another role: top, Friend's, where Lee Sin's 8 of 12 against Zed count little. What's new 264: none of your own games
     // count in a teammate's role (Garen was +4.7 from your Garen games, Lee Sin −4.9 for being new to you), and Friend's
