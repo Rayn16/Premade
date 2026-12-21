@@ -737,7 +737,9 @@ export class Riot extends DurableObject {
     }
     return this.bud;
   }
-  async fetch(req) { const t = Date.now(); try { return await this.route(req); } finally { this.use(t); } }
+  // the meter's write fails once the account's free rows written are used up for the day (Rayan, 21 Dec: every
+  // /riot/summary answered error 1101, so the pick helper had nothing): the answer still goes out
+  async fetch(req) { const t = Date.now(); try { return await this.route(req); } finally { try { this.use(t); } catch (e) { console.log('use:', e && e.message); } } }
   async route(req) {
     const url = new URL(req.url), o = req.headers.get('origin') || '', cors = ORIGIN.test(o) ? { 'access-control-allow-origin': o, vary: 'origin' } : {};
     const json = { ...cors, 'content-type': 'application/json' };
@@ -920,9 +922,10 @@ export class Riot extends DurableObject {
     const t = Date.now();
     try {
       await this.ctx.storage.setAlarm(t + (+this.env.CRAWL_EVERY || 15000));
-      // past 80% of the day's free requests, the counting waits (asking again every 10 minutes) so rooms keep working
-      const b = await this.budget();
-      if ((this.paused = !!(b && b.req >= 0.8 * FREE.req))) return void (await this.ctx.storage.setAlarm(t + (+this.env.BUDGET_EVERY || 600000)));
+      // past 80% of the day's free requests, or once this object wrote 70% of the day's free rows (the whole account's,
+      // so rooms, invites and the meter keep 30k), the counting waits (asking again every 10 minutes) so the rest keeps working
+      const b = await this.budget(), u = this.get('use', {});
+      if ((this.paused = !!(b && b.req >= 0.8 * FREE.req) || (u.day === day() && u.write >= 0.7 * FREE.write))) return void (await this.ctx.storage.setAlarm(t + (+this.env.BUDGET_EVERY || 600000)));
       let big = false;
       try { big = await this.crawl(); } catch (e) { console.log('crawl:', e && e.message); }
       if (!big) try { await this.sweep(); } catch (e) { console.log('sweep:', e && e.message); }
