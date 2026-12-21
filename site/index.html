@@ -20055,13 +20055,16 @@ dialog.wizard { transform: scale(var(--from)); }
       pushOverlay();
     }).catch(() => {});
   }
+  // DeepARAM stopped publishing a champion's augment DeepScores in December 2026 (only its tier): then the bar and the
+  // Best pick go by the tier's middle, and pick rate within a tier
+  const mayScore = (row) => (Number.isFinite(row.deepScore) ? row.deepScore : ({ S: 85, A: 65, B: 51, C: 38, D: 16 }[row.tier] || 0) + (+row.pickRate || 0));
   function mayRate(name) { // the augment's tier, DeepScore (its bar), pick rate and Boost (win rate points it adds) on your champion
     const c = mayChamp(), row = mayData && c && mayData.champion === c.id && mayData.rows.get(augKey(name));
     if (!row && MAY_NEW[name]) return { t: `${name}: new in ${MAY_NEW_PATCH}, no numbers yet on DeepARAM`, p: 'No numbers yet', s: 'DeepARAM hasn’t got enough games', fresh: true, k: '' };
     if (!row) return { t: `${name}: no ${mayData && mayData.patch || 'current patch'} champion data`, k: '' };
-    const rate = +row.pickRate || 0, score = +row.deepScore || 0, tier = String(row.tier || ''), boost = Number.isFinite(row.boost) ? `${row.boost >= 0 ? '+' : ''}${row.boost.toFixed(1)} pts` : '';
-    const text = `${name}: ${tier} tier (${score} DeepScore), ${pct(rate)} pick rate${boost ? `, ${boost} win rate` : ''} on ${c.name} · DeepARAM patch ${mayData.patch}`;
-    return { t: text, p: `${tier} tier`, s: [`${score} DeepScore`, `${pct(rate)} picked`, boost].filter(Boolean).join(' · '), v: Math.min(1, score / 100), tier, score, b: Number.isFinite(row.boost) ? row.boost : null, tierOnly: opts.mayhemRating === 'tier', k: '' };
+    const rate = +row.pickRate || 0, score = mayScore(row), real = Number.isFinite(row.deepScore), tier = String(row.tier || ''), boost = Number.isFinite(row.boost) ? `${row.boost >= 0 ? '+' : ''}${row.boost.toFixed(1)} pts` : '';
+    const text = `${name}: ${tier} tier${real ? ` (${score} DeepScore)` : ''}, ${pct(rate)} pick rate${boost ? `, ${boost} win rate` : ''} on ${c.name} · DeepARAM patch ${mayData.patch}`;
+    return { t: text, p: `${tier} tier`, s: [real && `${score} DeepScore`, `${pct(rate)} picked`, boost].filter(Boolean).join(' · '), v: Math.min(1, score / 100), tier, score, b: Number.isFinite(row.boost) ? row.boost : null, tierOnly: opts.mayhemRating === 'tier', k: '' };
   }
   // the 4 augments patch 26.23 added (Riot's notes, 17 Nov 2026): read by name and shown as new before DeepARAM has numbers
   const MAY_NEW = { Fortified: 'silver', 'Mystic Guard': 'silver', 'Slime Time': 'silver', 'Steadfaster Presence': 'gold' }, MAY_NEW_PATCH = '26.23';
@@ -20087,7 +20090,7 @@ dialog.wizard { transform: scale(var(--from)); }
     mayDataSoon();
     const c = mayChamp();
     if (!c || !mayData || mayData.champion !== c.id) return null;
-    const rows = [...mayData.rows.values()], l = ['prismatic', 'gold', 'silver'].map((r) => [r, rows.filter((x) => x.rarity === r).sort((x, y) => y.deepScore - x.deepScore).slice(0, 2)]).filter(([, t]) => t.length);
+    const rows = [...mayData.rows.values()], l = ['prismatic', 'gold', 'silver'].map((r) => [r, rows.filter((x) => x.rarity === r).sort((x, y) => mayScore(y) - mayScore(x)).slice(0, 2)]).filter(([, t]) => t.length);
     return l.length ? l : null;
   }
   const mayPic = (name) => { const x = mayAug(name); return { n: x ? x.name : String(name), i: x ? x.icon : '', r: x ? x.rarity : '' }; }; // for the overlay: name, icon, rarity
@@ -23374,6 +23377,9 @@ dialog.wizard { transform: scale(var(--from)); }
   // ---- what's new in each update: once after it comes out (for those who had the app before), and from Settings or
   // the version in the status bar any time
   const NEWS = [
+    [267, 'December 21: ARAM: Mayhem augments are back', [
+      'DeepARAM changed its champion pages again, so Mayhem augment cards showed no tiers or pick rates. They’re back for patch 26.24. DeepARAM no longer gives a champion’s augments a DeepScore, only a tier, so each card’s bar now shows its tier and the card says its pick rate.',
+    ]],
     [266, 'December 12: Valorant clips', [
       'Playing Valorant with Premade open? Press the clip key (Ctrl+Shift+K) or say “Premade, clip that” in a match, and the last part of your screen saves as a clip, even with Clip anywhere off. Valorant clips get their own Valorant page in the menu, under Aion 2, a row each time you play. The page shows only on a PC where Valorant has run. It needs the app’s update, 1.59.',
     ]],
@@ -24819,7 +24825,7 @@ dialog.wizard { transform: scale(var(--from)); }
       ['In game', 'From the loading screen on, Game has your build and your matchup notes. Once the game starts, the build is the one What to buy is on, in pictures, and Change it edits yours; below it your lane, the win chance over the game and both teams side by side. Everyone’s rank, the timers and the gold difference are on the overlay.',
         'Nothing to set up: Game opens by itself when a game loads (Settings, Champ select).', '#liveBox', 'app'],
       ['Objective sounds', 'A sound 30 seconds before Dragon and Baron.', 'On unless you turn it off: Settings, Callouts, Sound.', '#optSpawnSounds', 'app'],
-      ['ARAM: Mayhem augments', 'On each augment card (3, or 4 with Maestro) its tier and a strength bar (DeepScore) for your champion, with its pick rate and Boost: Best pick on the strongest (by Boost when the cards differ in rarity) and Reroll? on a weak C or D card; Goes with when it makes one of DeepARAM’s best pairs with an augment you clicked (app 1.51), Fits your build, and New in 26.23 for an augment with no numbers yet. The overlay shows your champion’s best augments as pictures and your picks. Game shows your picks, the best augments, DeepARAM’s top 5 pairs, both core builds (What to buy follows yours) and your champion’s Mayhem changes; Stats, Games shows the augments of each Mayhem game. Data: DeepARAM, patch-specific. Source: https://deeparam.com/tier-list.',
+      ['ARAM: Mayhem augments', 'On each augment card (3, or 4 with Maestro) its tier and a strength bar (DeepScore, or its tier since DeepARAM stopped giving DeepScores, What’s new 267) for your champion, with its pick rate and Boost: Best pick on the strongest (by Boost when the cards differ in rarity) and Reroll? on a weak C or D card; Goes with when it makes one of DeepARAM’s best pairs with an augment you clicked (app 1.51), Fits your build, and New in 26.23 for an augment with no numbers yet. The overlay shows your champion’s best augments as pictures and your picks. Game shows your picks, the best augments, DeepARAM’s top 5 pairs, both core builds (What to buy follows yours) and your champion’s Mayhem changes; Stats, Games shows the augments of each Mayhem game. Data: DeepARAM, patch-specific. Source: https://deeparam.com/tier-list.',
         'Tick “Show each augment’s rating” in Settings, Overlay. The desktop app reads the cards off your screen (English game text), with League in Borderless mode.', '#optMayhemAugs, #mayBox', 'app'],
       ['Combo trainer', 'In Practice Tool, your key presses on the overlay with the time between them, and each combo timed from its first key to its last, with your best for each combo on each champion.',
         'Start a Practice Tool game from Pregame, then tick Combo trainer on Game.', '#comboBox', 'app'],

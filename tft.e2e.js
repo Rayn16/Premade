@@ -110,7 +110,7 @@ const DEEPARAM = { // our server's /mayhem/augments: DeepARAM's rows for a champ
   Ahri: [['Symphony of War', 'prismatic', 0.4, 72, 'S', 3.2], ['Mystic Punch', 'prismatic', 0.05, 40, 'C', -1.5], ['Witchful Thinking', 'prismatic', 0.2, 60, 'A', 1],
     ['Escape Plan', 'gold', 0.3, 55, 'B', 2], ['One Hit Wonder', 'gold', 0.1, 41, 'C', 0.5], ['Bad Gold', 'gold', 0.01, 10, 'D', -3], ['Blunt Force', 'silver', 0.2, 35, 'C', 0.2], ['ADAPt', 'silver', 0.1, 20, 'D', -0.4]]
     .map(([name, rarity, pickRate, deepScore, tier, boost]) => ({ name, rarity, pickRate, deepScore, tier, boost })),
-  MissFortune: [{ name: 'Symphony of War', rarity: 'silver', pickRate: 0.1, deepScore: 50, tier: 'B' }], // the server before its Nov 2026 update: no boost, pairs or items
+  MissFortune: [{ name: 'Symphony of War', rarity: 'silver', pickRate: 0.1, deepScore: 50, tier: 'B' }, { name: 'Mystic Punch', rarity: 'silver', pickRate: 0.2, tier: 'A' }], // the server before its Nov 2026 update: no boost, pairs or items; Mystic Punch as DeepARAM's page of 21 Dec: a tier, no DeepScore
 };
 // the server of 21 Nov (What's new 180): DeepARAM's Augment synergies with why, both core builds (Ahri's AP build has
 // Escape Plan, id 1301, in its best augments) and Ahri's Mayhem changes
@@ -475,7 +475,8 @@ const traitRows = (page) => page.$$eval('#tftTraits .tfttrait', (l) => l.map((b)
     await mayhemAt(250, false, 3, '', 'Miss Fortune');
     await wait(pc, () => lpc.mayRate('Symphony of War').t === 'Symphony of War: B tier (50 DeepScore), 10% pick rate on Miss Fortune · DeepARAM patch 26.21', null, 'display names resolve to their champion-specific rates');
     assert.strictEqual(await pc.evaluate(() => lpc.mayRate('Symphony of War').s), '50 DeepScore · 10% picked', 'no Boost from the old server');
-    assert.deepStrictEqual(boxOf(await pc.evaluate(() => lpc.mayBox())), ['Miss Fortune', 'silver: Symphony of War B', '', 4], 'the old server: its best augments, nothing else');
+    assert.deepStrictEqual(await pc.evaluate(() => { const r = lpc.mayRate('Mystic Punch'); return [r.t, r.s, r.v]; }), ['Mystic Punch: A tier, 20% pick rate on Miss Fortune · DeepARAM patch 26.21', '20% picked', 0.652], 'What\'s new 267: no DeepScore, the bar by its tier');
+    assert.deepStrictEqual(boxOf(await pc.evaluate(() => lpc.mayBox())), ['Miss Fortune', 'silver: Mystic Punch A, Symphony of War B', '', 4], 'the old server: its best augments, nothing else; a tier-only row ranks by its tier');
     await mayhemAt(260, false, 3, 'UnresolvedChampion', '');
     assert.strictEqual(await pc.evaluate(() => lpc.mayRate('Symphony of War').t), 'Symphony of War: no 26.21 champion data', 'an unresolved champion never gets another champion’s rate');
     await mayhemAt(265, false, 3, '', '');
@@ -615,11 +616,11 @@ const traitRows = (page) => page.$$eval('#tftTraits .tfttrait', (l) => l.map((b)
     // Miss Fortune on the server before its update, dead: no Mayhem item, no build on Game
     await mayhemAt(800, true, 15, 'MissFortune', 'Miss Fortune');
     await wait(pc, () => window.lastOverlay.aug && window.lastOverlay.aug.champ === 'Miss Fortune', null, 'Miss Fortune’s best augments');
-    assert.deepStrictEqual(await boxNow(), ['Miss Fortune', 'silver: Symphony of War B', 'Mystic Punch', 3], 'the old server: its best augments on the overlay, and your pick of this game');
+    assert.deepStrictEqual(await boxNow(), ['Miss Fortune', 'silver: Mystic Punch A, Symphony of War B', 'Mystic Punch', 3], 'the old server: its best augments on the overlay, and your pick of this game');
     assert.strictEqual(await pc.evaluate(() => lpc.buyNext()), null, 'no Mayhem item without the build');
     await wait(pc, () => document.getElementById('liveBuild').hidden, null, 'no build on Game without it');
     await wait(pc, () => document.getElementById('mayBox').textContent.includes('Best for Miss Fortune'), null, 'Game on Miss Fortune');
-    assert.deepStrictEqual(await pc.evaluate(() => [document.getElementById('mayBox').hidden, document.querySelectorAll('#mayBox .mayone').length, document.querySelectorAll('#mayBox .maypair, #mayBox .maybld, #mayBox .maychg').length]), [false, 1, 0], 'the old server on Game: the best augments only, no pairs, builds or changes');
+    assert.deepStrictEqual(await pc.evaluate(() => [document.getElementById('mayBox').hidden, document.querySelectorAll('#mayBox .mayone').length, document.querySelectorAll('#mayBox .maypair, #mayBox .maybld, #mayBox .maychg').length]), [false, 2, 0], 'the old server on Game: the best augments only, no pairs, builds or changes');
     await mayhemAt(810, true, 15, 'Yasuo');
     await wait(pc, () => document.getElementById('mayBox').hidden && /^Augments for Yasuo: /.test(window.lastOverlay.aug), null, 'DeepARAM down (502): the class tip on the overlay, no Mayhem part on Game');
     await pc.evaluate(() => lpcClient.emit('league', { inGame: false, phase: 'EndOfGame' }));
