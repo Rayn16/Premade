@@ -10367,7 +10367,9 @@ dialog.wizard { transform: scale(var(--from)); }
   const advBadge = (s) => { const b = document.createElement('b'); b.className = 'dsc'; b.dataset.s = advBand(s); b.textContent = `${s > -0.05 ? '+' : '−'}${Math.abs(s).toFixed(1)}`; return b; };
   let advLast = null; // the draft the helper drew last (d, the role, the ranked champions, your duo), for the box beside a teammate
   function renderAdv(td, tdRole) { // td: the draft board's draft for its picked slot (role tdRole), else champ select's
-    const t = tiers(), show = !!t && !!t.n && (!!td || (mapNow() === 11 && !cs.benchEnabled));
+    // What's new 268 (Rayan, 22 Dec: every champion +0.0): with our server down, the numbers kept from before had no
+    // matchups, so champ select waits for it to answer again, as for a fresh start
+    const t = tiers(), show = !!t && !!t.n && (!!td || (mapNow() === 11 && !cs.benchEnabled && riotOn));
     $('draft').hidden = !show || !!td;
     $('dPool').hidden = !show;
     if (!td) advWord = '';
@@ -23374,6 +23376,9 @@ dialog.wizard { transform: scale(var(--from)); }
   // ---- what's new in each update: once after it comes out (for those who had the app before), and from Settings or
   // the version in the status bar any time
   const NEWS = [
+    [268, 'December 22: No more +0.0 when our server is down', [
+      'In champ select, when our server stops answering, the pick helper now says so instead of ranking every champion +0.0 from the numbers it had before. It comes back by itself once our server answers again.',
+    ]],
     [266, 'December 12: Valorant clips', [
       'Playing Valorant with Premade open? Press the clip key (Ctrl+Shift+K) or say “Premade, clip that” in a match, and the last part of your screen saves as a clip, even with Clip anywhere off. Valorant clips get their own Valorant page in the menu, under Aion 2, a row each time you play. The page shows only on a PC where Valorant has run. It needs the app’s update, 1.59.',
     ]],
@@ -24788,7 +24793,7 @@ dialog.wizard { transform: scale(var(--from)); }
       ['Draft board', 'Outside champ select, both teams and every champion are always on Pregame, each slot a card with its champion’s art: click a slot, then one of its faces or any champion. Every role shows its 3 best picks with the rest of the board, their roles what beats your team, and the picked slot the whole pick helper. Fill both laners for that lane’s matchup, both champions side by side: the high elo record, runes, first items and tips. With a squad, Your team starts with your squad’s best comp, each card showing who plays it. Nothing goes to League, and it hides during a game.', 'Draft board, on Pregame outside champ select.', '#tdBox', 'app'],
       ['Ban ideas', 'Your bans at the top of the draft board: 5 squares and 3 ideas, what beats the team you’re building, how often high elo picks and bans it, and in Balanced the champions you lose to. Click an idea to ban it: it greys out everywhere, and its x takes it back.', 'Outside champ select, on Pregame: Your bans on the draft board.', '#tdBans', 'app'],
       ['Mock draft helper', 'In a room’s Mock draft, each player on a side sees the top 3 for their side and a score on every champion.', 'Rooms: start a Mock draft and join a side.', '#mdHelp'],
-      ['The draft', 'Both teams by role with a score for each champion and each team (each the same as in its role’s list), and the champions that play the role you pick (the roles League lists for each) ranked by Matchups (high elo games with your team and against theirs) or Balanced (plus the high elo win rate, and in your own role your games and your games with your duo), where a part with few games counts little. Safe blind picks rank higher while their laner isn’t picked. Only champions you can pick are listed; banned and picked ones are greyed out. When our server’s high elo numbers haven’t loaded or it doesn’t answer, the Picks tab says so instead of showing nothing.',
+      ['The draft', 'Both teams by role with a score for each champion and each team (each the same as in its role’s list), and the champions that play the role you pick (the roles League lists for each) ranked by Matchups (high elo games with your team and against theirs) or Balanced (plus the high elo win rate, and in your own role your games and your games with your duo), where a part with few games counts little. Safe blind picks rank higher while their laner isn’t picked. Only champions you can pick are listed; banned and picked ones are greyed out. When our server’s high elo numbers haven’t loaded or it stops answering, the Picks tab says so instead of showing nothing or old numbers.',
         'In champ select. Type anywhere on Pregame to find a champion, and right-click one to make it a favorite.', '#draft', 'app'],
       ['Auto hover', 'Hovers your first free champion that fits your role as soon as champ select starts, and your ban on your ban turn. You still lock in yourself.',
         'Settings, Champ select: type your champions, first choice first, then your bans.', '#optHoverPicks', 'app'],
