@@ -4402,6 +4402,11 @@ dialog.wizard { transform: scale(var(--from)); }
   const local = params.get('peer');
   const peerOpts = local ? { host: local.split(':')[0], port: +local.split(':')[1], path: '/', config: { iceServers: [] } }
     : { host: 'league-proxchat.league-proxchat-server.workers.dev', port: 443, secure: true, path: '/' };
+  // The room's backup (What's new 269): PeerJS's own free server, for when ours is down (past a free Cloudflare limit it
+  // answers nothing until the day's over). Rooms only, and never one with a password: only our server keeps strangers
+  // from the password's proof. ?backup=127.0.0.1:9100 is a local one for tests.
+  const backAt = local ? params.get('backup') : '0.peerjs.com:443';
+  const backOpts = backAt ? { host: backAt.split(':')[0], port: +backAt.split(':')[1], secure: !local, path: '/' } : null;
   const serverUrl = `${peerOpts.secure ? 'https' : 'http'}://${peerOpts.host}:${peerOpts.port}`; // its /stats and /riot/...
   // Relays for players whose routers can't connect directly (Cloudflare's TURN): PeerJS's own are gone. Our server hands
   // them only to players connected to a room, as {type: 'TURN'} before OPEN (roomMsgs), lasting 5 hours or more, and
@@ -4434,7 +4439,7 @@ dialog.wizard { transform: scale(var(--from)); }
   function roomMsgs(p) {
     p.ids = null;
     p.socket.on('message', (m) => {
-      if (!m || !m.payload) return;
+      if (!m || !m.payload || p.backup) return;
       if (m.type === 'TURN') { useIce(m.payload.iceServers); if (peerOpts.config) p.options.config = peerOpts.config; turnAt = p.turnAt = performance.now(); }
       if (m.type === 'ROOM' && Array.isArray(m.payload.ids)) p.ids = new Set(m.payload.ids);
     });
@@ -5074,7 +5079,7 @@ dialog.wizard { transform: scale(var(--from)); }
   // you know ('' for none). In a locked room it passes nothing between you and the others until that matches, and
   // turns you away if it doesn't (error 'invalid-key'). The host sends it when locking, with out: whom it removed.
   const serverKey = async () => (roomKey ? hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`premade|${room}|${roomKey}`))) : '');
-  const keyTo = (p, key, out) => { if (p && p.open) p.socket.send({ type: 'LOCK', payload: out ? { key, out } : { key } }); };
+  const keyTo = (p, key, out) => { if (p && p.open && !p.backup) p.socket.send({ type: 'LOCK', payload: out ? { key, out } : { key } }); };
   async function toServer(out) { const p = peer, key = await serverKey(); if (p === peer) keyTo(p, key, out); }
   const welcome = (c) => {
     c.send(meMsg());
@@ -5160,7 +5165,10 @@ dialog.wizard { transform: scale(var(--from)); }
     say(wrong ? 'That password is wrong or out of date. Ask the host for the new one.' : 'This room is locked. Type its password to join.');
   }
   const setHash = () => history.replaceState(null, '', '#' + room + (roomKey ? '.' + roomKey : '')); // app 1.41 rejoins it after the page crashes
-  function keyChanged() { setHash(); render(); pushDiscord(); }
+  function keyChanged() {
+    setHash(); render(); pushDiscord();
+    if (peer && peer.backup && roomKey) peer.disconnect(); // it just got a password: off the backup, waiting for our server
+  }
   // Hide room (What's new 147): the host's lock, plus the friends it's shared with (hideTo, their Riot IDs), who find it in
   // their Open voice rooms with its password (updateRoomListing; our server lists it only for them). The ticks are kept
   // for the next room you hide (lpc-hide-allow), and ride in the host's 'me' (hide), so the next host keeps them.
@@ -5300,21 +5308,43 @@ dialog.wizard { transform: scale(var(--from)); }
     }, 10000);
   });
 
-  async function openPeer(id) {
+  async function openPeer(id, backup) {
     await turnReady();
     return new Promise((resolve, reject) => {
-      const p = roomMsgs(new Peer(id, peerOpts));
+      const p = roomMsgs(new Peer(id, backup ? { ...peerOpts, ...backOpts } : peerOpts));
+      p.backup = backup;
       const fail = (err) => { p.destroy(); reject(err); };
       p.once('error', fail);
       p.once('open', () => { p.off('error', fail); resolve(p); });
     });
   }
-  async function claimSlot() {
+  async function claimSlot(backup = false) {
     for (let s = 0; s < SLOTS; s++) {
-      try { return [await openPeer(idFor(s)), s]; } catch (err) { if (err.type !== 'unavailable-id') throw err; }
+      try { return [await openPeer(idFor(s), backup), s]; } catch (err) {
+        if (err.type === 'unavailable-id') continue;
+        if (backup || !backOpts || roomKey) throw err;
+        return claimSlot(true);
+      }
     }
     throw { type: 'room-full' };
   }
+  // Which server a room's Peer reconnects to; the calls it has stay. PeerJS has no option for it, so this sets the
+  // address inside its socket (the page loads exactly peerjs@1.5.4)
+  function useServer(p, backup) {
+    const o = backup ? backOpts : peerOpts;
+    p.backup = backup;
+    p.ids = null; // the other server's list
+    p.turnAt = 0;
+    p.socket._baseUrl = `${o.secure ? 'wss' : 'ws'}://${o.host}:${o.port}${o.path}peerjs?key=peerjs`;
+  }
+  // On the backup, every 30 s: back to our server once it answers, where new players look first
+  setInterval(async () => {
+    const p = peer;
+    if (!p || !p.backup || !(await fetch(`${serverUrl}/rooms`, { signal: AbortSignal.timeout(5000) }).then((r) => r.ok, () => false)) || p !== peer || !p.backup) return;
+    p.disconnect(); // and reconnectRoomServer tries ours first
+  }, local ? 3000 : 30000);
+  const roomNote = () => (peer && peer.backup ? 'Our server is down, so this room runs on a backup. Voice and chat work, but the room isn’t in Open voice rooms: send friends the code or invite link.' : '');
+  const lostNote = () => (roomKey ? 'Our server isn’t answering, and hidden rooms need it to let anyone new in. ' : 'Lost the room server, reconnecting. ') + 'Voice with the players already here keeps working.';
 
   // ---- mic: raw mic -> smart noise removal (when on) -> noise gate (an AudioWorklet, so it keeps running while the
   // tab is in the background) -> hurt voice -> voice effects -> mic, the stream the others get. Switching microphones swaps only the
@@ -5954,7 +5984,7 @@ dialog.wizard { transform: scale(var(--from)); }
   let ticks = 0;
   setInterval(() => {
     if (!peer || peer.destroyed) return;
-    if (peer.disconnected) { say('Lost the room server, reconnecting. Voice with the players already here keeps working.'); render(); return reconnectRoomServer(peer); }
+    if (peer.disconnected) { say(lostNote()); render(); return reconnectRoomServer(peer); }
     Promise.all([...peers.values()].map((p) => checkHealth(p).then(() => useBitrate(p)).catch(() => {}))).then(render);
     const g = {};
     myHeat.forEach((v, i) => { if (v) g[i] = +v.toFixed(1); });
@@ -6143,14 +6173,15 @@ dialog.wizard { transform: scale(var(--from)); }
   function reconnectRoomServer(owner = peer, immediate = false) {
     if (!owner || owner !== peer || owner.destroyed || !owner.disconnected || roomReconnectTimer) return;
     if (!navigator.onLine) { say('Internet disconnected. Voice with people already here keeps working; Premade will reconnect when you’re back online.'); render(); return; }
-    const delay = immediate ? 0 : Math.min(30000, 1000 * 2 ** Math.min(roomReconnectAttempt++, 5));
+    const n = roomReconnectAttempt++, delay = immediate && !n ? 0 : Math.min(30000, 1000 * 2 ** Math.min(n, 5)); // at once only the first time: a server that's down was asked again without a pause
     roomReconnectTimer = setTimeout(() => {
       roomReconnectTimer = null;
       if (owner !== peer || owner.destroyed || !owner.disconnected) return;
+      useServer(owner, !!backOpts && !roomKey && n % 2 === 1); // ours first, then the backup, in turn
       try { owner.reconnect(); } catch { reconnectRoomServer(owner); }
     }, delay);
   }
-  window.addEventListener('online', () => reconnectRoomServer(peer, true));
+  window.addEventListener('online', () => { roomReconnectAttempt = 0; reconnectRoomServer(peer, true); });
   window.addEventListener('offline', () => { if (peer) { say('Internet disconnected. Voice with people already here keeps working; Premade will reconnect when you’re back online.'); render(); } });
   async function joinRoom(code, auto = false, key = '', created = false) {
     code = cleanRoom(code || '');
@@ -6176,6 +6207,7 @@ dialog.wizard { transform: scale(var(--from)); }
       room = prefix = roomKey = '';
       return say(!err.type ? 'Voice chat needs a microphone. Plug one in or allow it for this site, then try again.'
         : err.type === 'room-full' ? 'This room already has 10 players.'
+        : key ? 'Could not reach our server, and rooms with a password need it. Try again later.'
         : 'Could not reach the voice server. Check your connection and try again.');
     } finally {
       joining = false;
@@ -6204,6 +6236,11 @@ dialog.wizard { transform: scale(var(--from)); }
     });
     peer.on('error', (err) => {
       if (err.type === 'invalid-key') return lockedOut(); // our server turned your password away
+      if (err.type === 'unavailable-id') { // back from the backup, and someone new took your slot meanwhile: in again on a free one
+        const again = [room, autoJoined, roomKey, roomCreator];
+        leaveRoom();
+        return joinRoom(...again);
+      }
       if (err.type !== 'peer-unavailable') console.warn('PeerJS:', err.type, err.message);
     });
     const owner = peer;
@@ -6213,15 +6250,15 @@ dialog.wizard { transform: scale(var(--from)); }
       roomReconnectTimer = null;
       roomReconnectAttempt = 0;
       owner.openAt = performance.now();
-      say(''); toServer(); render(); redial();
+      say(roomNote()); toServer(); render(); redial();
     }); // back after a dropped connection
     peer.on('disconnected', () => { // retry the room server promptly, then with backoff while the five-second heartbeat keeps checking
-      say('Lost the room server, reconnecting. Voice with the players already here keeps working.');
+      say(lostNote());
       render();
       reconnectRoomServer(owner, true);
     });
     for (let s = 0; s < SLOTS; s++) if (!peer.ids || peer.ids.has(idFor(s))) dial(s); // who's in, when the server said (roomMsgs)
-    say('');
+    say(roomNote());
     if (!auto) view('voice');
     render();
   }
@@ -23379,6 +23416,9 @@ dialog.wizard { transform: scale(var(--from)); }
   // ---- what's new in each update: once after it comes out (for those who had the app before), and from Settings or
   // the version in the status bar any time
   const NEWS = [
+    [269, 'December 26: Rooms keep working when our server is down', [
+      'When our server is down, creating or joining a room uses a backup server instead of “Could not reach the voice server”, and a room you’re already in moves there too. It goes back by itself once our server answers. Everyone needs this update. On the backup, send friends the code or invite link: the room isn’t in Open voice rooms. Hidden rooms and rooms with a password still need our server.',
+    ]],
     [268, 'December 22: No more +0.0 when our server is down', [
       'In champ select, when our server stops answering, the pick helper now says so instead of ranking every champion +0.0 from the numbers it had before. It comes back by itself once our server answers again.',
     ]],
@@ -24615,7 +24655,7 @@ dialog.wizard { transform: scale(var(--from)); }
   // 'web' when it's only on the website. Add a line here with every new feature.
   const FEATURES = [
     ['Rooms', 'Hang out with friends: join a room, talk and share your screens. Premade opens on it, or on Profile if you used that last.', [
-      ['Rooms and invite links', 'A room is everyone you play with. Open rooms you create appear on the Rooms page for everyone to join, and stay there after you leave while friends are still in; hidden rooms show only to the friends the host ticks, at the top of their list. Search open rooms by code, player count or game status, or refresh the list on demand. Friends can also join with a code or invite link.',
+      ['Rooms and invite links', 'A room is everyone you play with. Open rooms you create appear on the Rooms page for everyone to join, and stay there after you leave while friends are still in; hidden rooms show only to the friends the host ticks, at the top of their list. Search open rooms by code, player count or game status, or refresh the list on demand. Friends can also join with a code or invite link. When our server is down, rooms without a password run on a backup server until it’s back.',
         'Create room, then Copy invite link and send it, or leave the room open for others to find. To join a friend, choose an open room or type their code.', '#copyBtn, #createBtn, #openRoomsSearch, #refreshOpenRooms'],
       ['Rooms on your phone', 'Open Premade’s website on your phone to join a room: talk and listen, chat with pictures, watch your friends’ shared screens, and see your friends and invites. The menu sits along the bottom, Share invite link opens your phone’s share sheet, and your screen stays on while you’re in a room. Phones can’t share their own screen, so those buttons are left out there. A phone isn’t on the League map, so during a League game you and the friends in it can’t hear each other.',
         'Open rayn16.github.io/Premade on your phone, or tap a friend’s invite link, then Join. Settings, App says how to keep it on your home screen.', '#createBtn, #code', 'web'],
@@ -25185,6 +25225,7 @@ dialog.wizard { transform: scale(var(--from)); }
     },
     serverDrop: () => peer.socket._socket.close(), // the room server's connection drops
     server: () => !!peer && peer.open,
+    backup: () => !!peer && !!peer.backup,
     raw: () => raw,
     health: () => Promise.all([...peers.values()].map((p) => checkHealth(p).then(() => useBitrate(p)))), // the 5 s check, now
     mix: async () => { // loudest sample going into the limiter and coming out of it, over 1.5 s
