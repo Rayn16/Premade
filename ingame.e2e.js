@@ -117,7 +117,7 @@ async function context(browser, name, { opts = {}, lcu = false, colour = '#333',
   if (lcu) await c.route(/127\.0\.0\.1:9007\/riot\//, (r) => { // our server's Riot data, for the page without a room
     const u = r.request().url().replace(/^.*?\/riot/, '');
     if (u === '/summary') return r.fulfill({ json: { p: '16.20', c: {}, old: null, today: 5, total: 50, at: Date.now() }, headers: cors });
-    if (u === '/champ?c=103&r=MIDDLE') return r.fulfill({ json: AHRI, headers: cors });
+    if (u.startsWith('/champ?c=103&r=MIDDLE&k=')) return r.fulfill({ json: AHRI, headers: cors });
     if (u.startsWith('/champ?')) return r.fulfill({ json: { patch: '16.20', games: [] }, headers: cors });
     r.fulfill({ status: 404, headers: cors });
   });
