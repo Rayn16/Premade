@@ -19037,14 +19037,16 @@ dialog.wizard { transform: scale(var(--from)); }
   // ---- high elo: what Challenger and Grandmaster players do on a champion in a role, from the ranked games our server
   // counts (server/worker.js /riot/champ keeps up to 500 for each, without the players): the most popular rune page,
   // spells, build and skill order, and the record against each lane opponent. This patch's games once there are 30.
-  // Champ select puts the runes, spells and build on for you; champion pages show it all. Asked again after 10 minutes.
+  // Champ select puts the runes, spells and build on for you; champion pages show it all. Asked again after 10 minutes,
+  // but the browser's cache answers for the rest of the half day (k; our server ignores it): each ask our server answers
+  // reads about 500 rows of its free 5 million a day.
   const tops = new Map(); // `${champ}/${role}/${elo}` -> { at, p (a promise of d), d (worked out, once the server answered) }
   function topGet(c, role = '', e = '') { // e: 'ed' for Emerald and Diamond's games
     const k = `${c}/${role}/${e}`, old = tops.get(k);
     if (!riotOn || !(c > 0)) return Promise.resolve(old ? old.d : null);
     if (old && performance.now() - old.at < 600000) return old.p;
     const t = { at: performance.now(), d: old ? old.d : null }; // the old answer until the new one comes
-    t.p = fetch(`${serverUrl}/riot/champ?c=${c}&r=${role}${e ? '&t=' + e : ''}`).then((r) => (r.ok ? r.json() : null)).then(topFrom).catch(() => null).then((d) => (topsVer++, (t.d = d || t.d)));
+    t.p = fetch(`${serverUrl}/riot/champ?c=${c}&r=${role}${e ? '&t=' + e : ''}&k=${Math.floor(Date.now() / 432e5)}`, { cache: 'force-cache' }).then((r) => (r.ok ? r.json() : null)).then(topFrom).catch(() => null).then((d) => (topsVer++, (t.d = d || t.d)));
     for (const [x, o] of tops) if (t.at - o.at > 1800000) tops.delete(x); // up to 500 games each: drop the ones nothing asked for in half an hour (one in use is asked again every 10 minutes)
     tops.set(k, t);
     return t.p;
@@ -23416,6 +23418,9 @@ dialog.wizard { transform: scale(var(--from)); }
   // ---- what's new in each update: once after it comes out (for those who had the app before), and from Settings or
   // the version in the status bar any time
   const NEWS = [
+    [270, 'December 26: Champion numbers stay on your PC for 12 hours', [
+      'Premade now keeps our server’s high elo numbers for each champion on your PC for up to 12 hours, also after a restart. Before, Pregame asked for all of them again every 10 minutes while it was open, which used up our server’s free day by the evening and took voice rooms down with it.',
+    ]],
     [269, 'December 26: Rooms keep working when our server is down', [
       'When our server is down, creating or joining a room uses a backup server instead of “Could not reach the voice server”, and a room you’re already in moves there too. It goes back by itself once our server answers. Everyone needs this update. On the backup, send friends the code or invite link: the room isn’t in Open voice rooms. Hidden rooms and rooms with a password still need our server.',
     ]],
@@ -24756,7 +24761,7 @@ dialog.wizard { transform: scale(var(--from)); }
         'Nothing to set up. When a new version is out, Update to it in Settings, App, or in the status bar.', '#appVersion', 'app'],
       ['Install as an app', 'Premade in its own window, from your browser.', 'Settings, App: Install as an app, in Chrome or Edge.', '#installBtn', 'web'],
       ['Test recordings', 'Saves what League tells the app during your games, with every name hidden and no voice or video, so new features can be tried on a real game.', 'Off until you tick it: Settings, League. Send a recording to whoever builds the app.', '#optRecord', 'app'],
-      ['Our server', 'How many players use our server each day, how many high elo games it has counted from each region, and how close it is to its free daily limits: the Riot data’s own use, and the whole server’s requests from Cloudflare’s analytics. Counting Riot games pauses at 80% of the day’s free requests, so voice rooms never run out. Rooms only dial the seats that are taken, which used to be most of the server’s messages, and the relay’s passwords go only to players in a room.', 'At the bottom of Settings.', '#serverBox'],
+      ['Our server', 'How many players use our server each day, how many high elo games it has counted from each region, and how close it is to its free daily limits: the Riot data’s own use, and the whole server’s requests from Cloudflare’s analytics. Each champion’s high elo numbers stay on your PC for up to 12 hours, so it’s asked less. Counting Riot games pauses at 80% of the day’s free requests, so voice rooms never run out. Rooms only dial the seats that are taken, which used to be most of the server’s messages, and the relay’s passwords go only to players in a room.', 'At the bottom of Settings.', '#serverBox'],
       ['Who has Premade', 'Whoever runs Premade can see who has it: the League accounts, Premade code, voice name and app version on each device, and when Premade was first and last opened there; how each copy ran on its last day used (starts, crashes, page errors, failed connections, friends reached through the relay, memory peak), so a bad update shows on friends’ copies first; and which features everyone used that day (counts only, never content).',
         'On unless you turn it off: Settings, App, Let whoever runs Premade and my friends see I have it. The Privacy Policy says what’s kept. Whoever runs Premade sees the list in Settings, App, Our server, with the owner key.', '#optHello, #whoKey'],
     ]],
