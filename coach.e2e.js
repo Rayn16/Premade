@@ -23,6 +23,7 @@ const openPage = async (p, v) => { if (!(await p.isVisible(`.nav[data-view="${v}
 const SITE = path.join(__dirname, 'site');
 const PORT = 8083, URL_ = `http://127.0.0.1:${PORT}/index.html?debug`;
 const shot = (pg, name, sel) => process.env.SHOTS && (sel ? pg.locator(sel) : pg).screenshot({ path: path.join(process.env.SHOTS, name + '.png') });
+const ovDrawn = (p) => wait(p, () => Math.abs(document.getElementById('ovFrame').getBoundingClientRect().width - document.getElementById('ovStage').clientWidth) < 1, null, 'the parts drawn again at the bigger size'); // Edit layout makes the picture bigger, and the boxes follow a frame later
 const openSet = async (p, sec) => { await openPage(p, 'settings'); await p.click(`#setList [data-sec="${sec}"]`); }; // a section of Settings (What's new 207)
 
 // ---- the shared screen: the bottom-right corner of Rayan's screen (646 px, his minimap 279 px), with his Yasuo icon
@@ -668,6 +669,7 @@ const game = (over = {}) => ({
       await openSet(page, 'overlay');
       await page.click('#ovEdit > summary'); // Edit layout: the big picture, and the boxes take the mouse
       const handles = () => page.$$eval('#ovHandles .ovhandle', (l) => l.map((b) => b.dataset.part));
+      await ovDrawn(page);
       await wait(page, () => document.querySelectorAll('#ovHandles .ovhandle').length === 11, null, 'a box over each part');
       assert.deepStrictEqual(await handles(), ['', 'game', 'cs', 'me', 'talk', 'chat', 'toasts', 'buy', 'after', 'tips', 'screen']);
       const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('lpc-opts')));
@@ -776,6 +778,7 @@ const game = (over = {}) => ({
       assert(await page.isChecked('#ovMapCalls'), 'Full: Minimap callouts on');
       console.log('Settings, Overlay and Callouts: extra choices follow their switches; Minimap callouts ticks and unticks its five, saving nothing of its own');
       await page.click('#ovEdit > summary'); // Edit layout, for the HUD check's drag
+      await ovDrawn(page);
       await wait(page, () => document.querySelector('#ovStage .ovmap').style.left === '0.4%', null, 'League’s HUD read: the minimap on the left');
       assert.deepStrictEqual(await page.evaluate(() => ['.ovscore', '.ovhud', '.ovmap'].map((q) => { const st = document.querySelector('#ovStage ' + q).style; return [st.width, st.height]; })), [['33.6%', '5.6%'], ['', '18.2%'], ['', '39%']]);
       const box = async (k) => { // the handles are drawn again as the preview redraws, so one can be between draws: ask again
