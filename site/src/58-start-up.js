@@ -185,6 +185,7 @@
     crawlAll: async () => { for (let i = 0; i < 400; i++) { if (crawling) { await sleep(20); continue; } crawlAt = -Infinity; if (!(await crawl())) break; } return Object.keys(deep).length; },
     patchNow: () => { patchAt = -Infinity; return patchTick(); }, extras: () => extras, // League's version asked now, not in a minute
     teams: () => teams, roles: () => roles, split, rating, roomAwards, dv: () => dv,
+    friendsLater: (ms) => { frAt -= ms; }, // as if your friends were asked for that much earlier
     groupNow: () => { frAt = -Infinity; }, // your friends asked for now, not in a minute
     draftNow: () => draftTimeout(), // the host's clock runs out on this turn now
     send, // a message to everyone, as a changed page could send it

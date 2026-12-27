@@ -1,6 +1,10 @@
   // ---- what's new in each update: once after it comes out (for those who had the app before), and from Settings or
   // the version in the status bar any time
   const NEWS = [
+    [275, 'December 27: Friends and open rooms change the moment they do', [
+      'A friend’s green dot now comes on when they open Premade and goes off when they close it, instead of up to a minute and a half later. The Open voice rooms list changes by itself the moment a room opens, fills or closes.',
+      'Both work once our new server file is up; until then it’s as before. The server then has far less to do, so it should no longer run out of its free day in the evening and take voice rooms with it.',
+    ]],
     [274, 'December 27: Matchups in gold, and no more waiting for our server', [
       'League’s numbers are now counted on GitHub, from Emerald up to Challenger, and Premade reads them from there. The pick helper, tier list, runes, builds and champion pages keep working when our server is down, and no longer use up its free day.',
       'Matchups is now for winning lane. Each champion’s number is its gold lead at 10 minutes over their laner, like +220, or over the 10 picked most there while theirs isn’t picked. For an ADC or a support it counts both of you, so the Bot lane first switch is gone.',

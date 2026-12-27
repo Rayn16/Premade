@@ -35,7 +35,7 @@ http.createServer((req, res) => {
 
 // ---- our server, faked: who has Premade and Friends; any /squad request is counted (none should come, What's new 223)
 const H = 36e5, T = Date.now();
-const S = { squadAsks: 0, apps: {}, inv: [], inbox: [] }; // inbox: the pages' /inbox sockets, [device id, socket]
+const S = { squadAsks: 0, apps: {}, inv: [], inbox: [], friendAsks: {} }; // inbox: the pages' /inbox sockets, [device id, socket]
 function fakeServer(r) {
   const q = r.request(), [, what] = new URL(q.url()).pathname.split('/'), reply = (json, status = 200) => r.fulfill({ status, json, headers: cors });
   // who has Premade and Friends, as server/worker.js's Stats object keeps them (server/stats.test.js tests the real ones)
@@ -43,6 +43,7 @@ function fakeServer(r) {
   if (what === 'hello') { const b = JSON.parse(q.postData()); S.apps[b.id] = { name: b.name, riot: b.riot, last: now }; return r.fulfill({ status: 204, headers: cors }); }
   if (what === 'friends') {
     const b = JSON.parse(q.postData()), has = {}, me = S.apps[b.id];
+    S.friendAsks[b.id] = (S.friendAsks[b.id] | 0) + 1;
     for (const [id, a] of Object.entries(S.apps)) if (id !== b.id) for (const n of a.riot) if (b.riot.map(low).includes(low(n))) has[low(n)] = a.last;
     if (me) me.last = now;
     return reply({ has, inv: me ? S.inv.filter((v) => me.riot.map(low).includes(v.to)).map(({ to, src, ...v }) => ({ ...v, n: S.apps[src].name, riot: S.apps[src].riot[0] })) : [] });
@@ -226,6 +227,19 @@ const toast = (page, t, what) => wait(page, (t) => lpc.toasts().includes(t), t, 
       await ray.setViewportSize(vp);
     }
     await ray.click('#proFrList li .frmore summary');
+    // What's new 275: our server's inbox says who has Premade open (a hash of their Riot IDs) the moment it changes:
+    // Duo closes it and opens it again, and while that comes the page doesn't ask /friends every minute
+    const rayId = await ray.evaluate(() => localStorage.getItem('lpc-device')), on = (...ids) => { for (const [id, ws] of S.inbox) if (id === rayId) ws.send(JSON.stringify({ on: ids.map((n) => require('crypto').createHash('sha256').update(n.toLowerCase()).digest('hex').slice(0, 8)) })); };
+    const canControl = (want) => wait(ray, (want) => [...document.querySelectorAll('#proFrList li .cmenu button')].some((b) => b.textContent === 'Control their PC') === want, want, `Duo ${want ? 'opened' : 'closed'} Premade`, 2000);
+    on();
+    await canControl(false);
+    assert.strictEqual(await ray.locator('#proFrList .frpm').count(), 1, 'Duo still has Premade');
+    on('Duo#EUW', 'Someone#EUW');
+    await canControl(true);
+    const asks = S.friendAsks[rayId];
+    await ray.evaluate(() => lpc.friendsLater(61000));
+    await ray.waitForTimeout(2500);
+    assert.strictEqual(S.friendAsks[rayId], asks, 'a minute later: not asked again while the inbox tells it');
     await ray.click('#proFrList li .frgo');
     await wait(ray, () => /Duo#EUW/.test(document.getElementById('proFindNote').textContent) || document.getElementById('proName').textContent === 'Duo', null, 'Duo’s profile looked up');
     assert(await ray.isVisible('#proFriends'), 'the column stays');

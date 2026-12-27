@@ -152,14 +152,14 @@
   // by the host. The Worker's lease lasts 2 minutes, so it's renewed every 45 s, and lapses if the app closes unexpectedly.
   // A hidden room is listed the same way, but only for the friends it's shared with (hidden, allow), and with nobody
   // ticked it's off the list. An older server takes locked: true as "off the list".
-  let roomListingState = '', roomListedAt = 0, roomListed = false;
+  let roomListingState = '', roomListedAt = 0, roomListed = false, roomsAt = -Infinity; // roomsAt: when the open rooms were last asked for
   let openRoomRows = [];
   async function updateRoomListing(remove = false) {
     remove ||= !!roomKey && !hideTo.length;
     if (!room || (remove ? !roomListingState : !peer || !roomListed || !roomCreator && !isHost())) return;
     const count = Math.min(10, peers.size + 1), playingNow = !!inGameNow();
     const state = `${room}|${count}|${playingNow}|${roomKey}|${hideTo.join()}|${remove}`;
-    if (!remove && state === roomListingState && Date.now() - roomListedAt < 40000) return;
+    if (!remove && state === roomListingState && Date.now() - roomListedAt < (frLive() ? 120000 : 40000)) return; // the listing lasts 5 minutes on a server that sends { on }, else 2
     roomListingState = remove ? '' : state;
     roomListedAt = Date.now();
     await fetch(`${serverUrl}/rooms`, { method: 'POST', body: JSON.stringify({ room, owner: myDevice, count, playing: playingNow, remove, locked: !!roomKey, ...(!remove && roomKey && { hidden: true, allow: hideTo, key: roomKey, n: myName }) }) }).catch(() => {});
@@ -167,6 +167,7 @@
   async function refreshOpenRooms() {
     const voiceView = document.querySelector('main > .view[data-view="voice"]');
     if (peer || joining || !voiceView || voiceView.hidden || $('joinView').hidden) return;
+    roomsAt = performance.now();
     const button = $('refreshOpenRooms');
     button.disabled = true;
     button.textContent = 'Refreshing…';
@@ -200,7 +201,7 @@
   }
   $('openRoomsSearch').addEventListener('input', renderOpenRooms);
   $('refreshOpenRooms').addEventListener('click', refreshOpenRooms);
-  setInterval(() => { updateRoomListing(); refreshOpenRooms(); }, 45000);
+  setInterval(() => { updateRoomListing(); if (!frLive() || performance.now() - roomsAt > 600000) refreshOpenRooms(); }, 45000);
   setTimeout(refreshOpenRooms); // once the rest of the page has set up (your Riot IDs)
 
   client && client.on('notification-action', (action) => {
