@@ -1,0 +1,51 @@
+# Counts ranked League games for the pick helper, tier list, champion pages and lane tips (data/count.js), and starts
+# pages.yml, which puts the counts on the site at numbers/, so none of it is asked of our server. It needs the secret
+# RIOT_KEY (Settings > Secrets and variables > Actions). What it has counted so far is kept in the Actions cache.
+# GitHub starts an hourly schedule only 1 to 5 times a day here (health.yml, 7 Nov to 26 Dec), so the count itself runs
+# when the last one is over 4 hours old: about 3 times a day, an hour each.
+name: Count League games
+on:
+  schedule:
+    - cron: '41 * * * *'
+  workflow_dispatch:
+permissions: { actions: write, contents: read }
+concurrency: { group: numbers, cancel-in-progress: false }
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: numbers
+          key: numbers-none
+          restore-keys: numbers-
+      - name: Is it time (always when started by hand)
+        id: due
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          at=$(stat -c %Y numbers/state.json.gz 2>/dev/null || echo 0)
+          if [ "$EVENT" = workflow_dispatch ] || [ $(( $(date +%s) - at )) -gt 14400 ]; then echo yes=1 >> "$GITHUB_OUTPUT"; fi
+      # a run that fails (Riot refused the key, say) keeps the last numbers; health.yml opens an issue once they're 2 days old
+      - name: Count
+        id: count
+        if: steps.due.outputs.yes
+        continue-on-error: true
+        env:
+          RIOT_KEY: ${{ secrets.RIOT_KEY }}
+          MINUTES: 60
+          SHARE: 0.5 # until our server stops counting: it uses the same key
+        run: node data/count.js numbers
+      - if: steps.count.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: numbers
+          key: numbers-${{ github.run_id }}
+      - name: Put them on the site
+        if: steps.count.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run pages.yml

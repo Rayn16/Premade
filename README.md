@@ -20,6 +20,7 @@ It was called League Proximity Chat before version 1.8.0.
 |---|---|
 | `site/` | The web app (`index.html`), the phone remote, the shared profile page, the in-game overlay and the minimap tracker. Plain static files, hosted on Netlify. |
 | `client/` | The Windows app (Electron). It loads the live site and adds screen capture, the overlay, League's local data, shortcuts that work in game and self-updates. |
+| `data/` | Counts ranked League games on GitHub (`.github/workflows/numbers.yml`, about 3 times a day) and writes them as files the site serves at `numbers/`: win rates, matchups, runes and builds, no players. |
 | `server/` | The connection server: a Cloudflare Worker with one Durable Object per room, a daily count of rooms and players for Settings > Our server, and the Riot data object (profile lookups and the high-elo game count). |
 | `*.test.js`, `*.e2e.js`, `fixtures/` | Tests. |
 
