@@ -4,6 +4,7 @@
 // champ select; the Pregame card once all 5 lock (under Squad comp's card); the loading screen's line; the switch.
 //   NODE_PATH=/path/to/node_modules node gameplan.e2e.js        (SHOTS=folder saves screenshots)
 require('./site/join');
+const { numbers } = require('./fake-numbers');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -94,11 +95,8 @@ const wait = (page, fn, arg, what, timeout = 15000) => page.waitForFunction(fn, 
       const nm = decodeURIComponent(u.replace(/^.*\//, '').replace(/(_\d+)?\.(png|jpg)$/, '')), h = [...nm].reduce((t, c) => t + c.charCodeAt(0) * 37, 0) % 360;
       r.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="hsl(${h} 40% 34%)"/><text x="5" y="7.2" font-size="6" text-anchor="middle" fill="#fff" font-family="sans-serif">${nm[0]}</text></svg>` });
     });
-    await ctx.route(/127\.0\.0\.1:9097\//, (r) => {
-      const u = new URL(r.request().url());
-      if (u.pathname === '/riot/summary') return r.fulfill({ json: SUM, headers: cors });
-      r.fulfill({ status: 404, json: {}, headers: cors });
-    });
+    await numbers(ctx, () => ({ hi: SUM }));
+    await ctx.route(/127\.0\.0\.1:9097\//, (r) => r.fulfill({ status: 404, json: {}, headers: cors }));
     await ctx.addInitScript((s) => {
       if (localStorage.getItem('lpc-setup')) return;
       localStorage.setItem('lpc-setup', '1');

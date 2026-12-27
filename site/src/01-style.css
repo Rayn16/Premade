@@ -580,11 +580,6 @@ tr[data-me] td { background: color-mix(in srgb, var(--gold) 9%, transparent); }
 .lbar i.down { right: 50%; border-radius: 4px 0 0 4px; background: var(--g-risky); }
 .wcap { font-size: 11.5px; }
 .wcap.none { color: var(--muted); }
-.fm { display: grid; gap: 3px; justify-items: center; }
-.fm img { width: 22px; height: 22px; border-radius: 5px; }
-.fm i { display: block; width: 16px; height: 3px; border-radius: 2px; background: var(--soft-2); }
-.fm i.up { background: var(--good); }
-.fm i.down { background: var(--g-risky); }
 .blk.sm { gap: 2px; min-height: 22px; align-items: center; }
 .blk.sm i { width: 7px; height: 16px; border-radius: 2px; }
 .grade { padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
@@ -2281,8 +2276,8 @@ body:has(.view[data-view="pregame"]:not([hidden]) #csBox:not([hidden])) .toasts 
 .lrk small b { font-weight: 600; color: var(--fg); }
 .lrk small b.good { color: var(--good); }
 .lrk small b.bad { color: var(--bad); }
-.lbar { display: block; width: 52px; height: 5px; border-radius: 3px; overflow: hidden; background: var(--bad); }
-.lbar i { display: block; height: 100%; background: var(--good); }
+.lwr { display: block; width: 52px; height: 5px; border-radius: 3px; overflow: hidden; background: var(--bad); }
+.lwr i { display: block; height: 100%; background: var(--good); }
 @container app (max-width: 520px) { .lrk { width: 124px; } .lemb { display: none; } .lart { width: 70%; } }
 .promenu .cmenu { top: calc(100% + 4px); bottom: auto; left: 0; right: auto; min-width: 200px; border-radius: var(--r-sm); background: var(--panel); }
 .promenu .cmenu .btn { justify-content: flex-start; }

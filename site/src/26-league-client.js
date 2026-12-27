@@ -28,7 +28,7 @@
   let rc = null;         // the ready check, while there is one
   let cs = null, csAt = 0, pickable = null, bannable = null; // the champ select session, and who you may pick or ban
   let lastSkin = 0; // the skin you last had in champ select (champion number x 1000 + skin), for the game's row on the Clips page
-  let riotSum = null;    // our server's /riot/summary: each champion's high elo games and wins in each role, this patch (c) and the last (old), and Emerald and Diamond's (ed)
+  let riotSum = null;    // League's numbers (numCheck): each champion's high elo games and wins in each role, this patch (c) and the last (old), its lanes and lengths, and Emerald and Diamond's (ed)
   let tierMemo = {}, tierRole = '', tierElo = null; // the tier list's counts (tiers) for each kind of games, the role picked for it ('': yours) and the games (null: for your rank)
   let gfs = null;        // League's gameflow session in champ select and in a game: the queue, the map and the teams
   let curGame = null;    // the game being played: { id, queue, ranked, custom, result, tft (a TFT game), champ, clips (saved in it) }
@@ -103,15 +103,14 @@
     return out;
   }
   // The 10 new tags (What's new 168): your record against them, ranks, a rusty or off-meta champion, the patch's tier
-  // list, a counter pick, your voice room, and, from our server, a pro player's account and a top 10 on a champion
+  // list, a counter pick, your voice room and a pro player's account
   let lockOrder = []; // champions in the order they were locked in, kept from champ select for the loading screen
   function moreTags(s, champ, p, on, m, met) {
     if (!champ) return []; // only for a player in a game, not on Profile
     const out = [], vs = met.filter((x) => !x.with), solo = s.ranked && s.ranked.RANKED_SOLO_5x5, now = solo && TIERS.includes(solo.tier) ? solo.tier : '';
     if (vs.length >= 2 && vs.every((x) => x.win === vs[0].win)) out.push(['', vs[0].win ? `You beat them ${vs.length} of ${vs.length}` : `Beat you ${vs.length} of ${vs.length}`]);
     const pro = champ && p.puuid ? proOf(p) : null;
-    if (pro && pro.pro) out.push(['', `Pro player: ${pro.pro[1] ? pro.pro[1] + ' ' : ''}${pro.pro[0]}`]);
-    if (pro && pro.top > 0 && pro.top <= 10) out.push(['', `Top ${pro.top} ${champName(champ)} in high elo`]);
+    if (pro) out.push(['', `Pro player: ${pro[1] ? pro[1] + ' ' : ''}${pro[0]}`]);
     if (now && TIERS.indexOf(now) < 7 && (solo.leaguePoints | 0) >= 90) out.push(['', `Almost promoted: ${solo.leaguePoints | 0} LP`]);
     const last = solo && TIERS.includes(solo.previousSeasonEndTier) ? solo.previousSeasonEndTier : '';
     if (last && last !== now) out.push(['', `${cap(last)} last season`]);
@@ -123,10 +122,7 @@
       else if (here[0] >= 10 && tierOf(champ, role, t) === 'S') out.push(['good', 'Patch pick: S tier']);
     }
     const foe = role && liveList().find((x) => x.ally !== p.ally && x.pos === role), i = lockOrder.indexOf(champ);
-    if (foe && i > 0 && lockOrder.indexOf(foe.champ) >= 0 && lockOrder.indexOf(foe.champ) < i) {
-      const v = ((topNow(champ, role, renderGame) || {}).vs || []).find((y) => y.c === foe.champ);
-      if (v && v.n >= 20 && v.w / v.n >= 0.52) out.push(['', 'Counter pick']);
-    }
+    if (foe && i > 0 && lockOrder.indexOf(foe.champ) >= 0 && lockOrder.indexOf(foe.champ) < i && leadOf(numS(), role, champ, foe.champ) >= LEAD) out.push(['', 'Counter pick']);
     if (!p.me && [...peers.values()].some((x) => x.team && x.champ && x.team === p.team && champOf(x.champ) && +champOf(x.champ).key === champ)) out.push(['good', 'On Premade voice']);
     return out;
   }

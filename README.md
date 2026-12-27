@@ -12,7 +12,7 @@ It was called League Proximity Chat before version 1.8.0.
 - **Voice** goes straight between players (WebRTC). Each player's app turns distance into volume by itself.
 - **Connecting:** a small Cloudflare Worker in `server/` introduces players to each other (it speaks the PeerJS server protocol). Voice never goes through it.
 - **League data:** the Windows app reads the League Client's local API and the Live Client Data API on your own PC: champ select, rank and match history, objective timers and the post-game report. Only what League already shows you; never names Riot hides, enemy cooldowns or anything that hints where enemies are.
-- **Riot data:** our server holds a Riot API key (as a Worker secret, never in this code) and passes a few read-only calls through for looking up a profile by Riot ID, under the key's rate limits. It also counts high-elo ranked games (champion, role, items, runes, skill order and result, no players) for popular builds and matchups.
+- **Riot data:** our server holds a Riot API key (as a Worker secret, never in this code) and passes a few read-only calls through for looking up a profile by Riot ID, under the key's rate limits. Popular builds and matchups come from `data/` below, not from our server.
 
 ## What's here
 
@@ -20,7 +20,7 @@ It was called League Proximity Chat before version 1.8.0.
 |---|---|
 | `site/` | The web app (`src/`, in parts that `node site/join.js` joins into `index.html`), the phone remote, the shared profile page, the in-game overlay and the minimap tracker. Plain static files, hosted on Netlify. |
 | `client/` | The Windows app (Electron). It loads the live site and adds screen capture, the overlay, League's local data, shortcuts that work in game and self-updates. |
-| `data/` | Counts ranked League games on GitHub (`.github/workflows/numbers.yml`, about 3 times a day) and writes them as files the site serves at `numbers/`: win rates, matchups, runes and builds, no players. |
+| `data/` | Counts ranked League games on GitHub (`.github/workflows/numbers.yml`, about 3 times a day) and writes them as files the site serves at `numbers/`: win rates, matchups, runes and builds. Pro players are named (from Leaguepedia); anyone else in a kept game is only an 8-character code. |
 | `server/` | The connection server: a Cloudflare Worker with one Durable Object per room, a daily count of rooms and players for Settings > Our server, and the Riot data object (profile lookups and the high-elo game count). |
 | `*.test.js`, `*.e2e.js`, `fixtures/` | Tests. |
 

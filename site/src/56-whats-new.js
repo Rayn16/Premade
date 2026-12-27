@@ -1,6 +1,15 @@
   // ---- what's new in each update: once after it comes out (for those who had the app before), and from Settings or
   // the version in the status bar any time
   const NEWS = [
+    [274, 'December 27: Matchups in gold, and no more waiting for our server', [
+      'League’s numbers are now counted on GitHub, from Emerald up to Challenger, and Premade reads them from there. The pick helper, tier list, runes, builds and champion pages keep working when our server is down, and no longer use up its free day.',
+      'Matchups is now for winning lane. Each champion’s number is its gold lead at 10 minutes over their laner, like +220, or over the 10 picked most there while theirs isn’t picked. For an ADC or a support it counts both of you, so the Bot lane first switch is gone.',
+      'Balanced is for winning the game: win rate, games against their laner, what your team lacks, and your own games. How a champion does with a certain teammate is gone from both lists: on 35,000 real games it was luck.',
+      'When both teams are in and it’s clear, champ select says who wins early and who wins after 30 minutes.',
+      'Below Master the pick helper goes by Emerald and Diamond games. The box beside a teammate’s card shows only for your duo, by your own games together.',
+      'The lane bar in the pick helper’s top 3 is grey again, with only the lead coloured. Since December 4 all of it was red.',
+      'Remote help always shows your friend’s name. Now and then it said “Your friend” instead.',
+    ]],
     [273, 'December 27: Premade says why it closed, and small fixes', [
       'When Premade ends without you closing it, the next start writes in its log whether it crashed or something else ended it. Nothing is sent anywhere: Settings, App, Copy connection log has it. It needs the app’s update, 1.60.',
       'Unplug the speaker you picked and voice moves to the default one, then goes back by itself when you plug it in again. Before, Premade forgot your pick.',

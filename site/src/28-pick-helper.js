@@ -1,11 +1,10 @@
-  // ---- the draft (champ select on Summoner's Rift): both teams by role, each champion with its score in this draft and
-  // each team's total, and every champion ranked for a role you pick. Matchups: how it does in high elo against their champion in that lane (/riot/champ, the last year
-  // too), and with your team's champions and against the rest of theirs (who was on each team in those games).
-  // Balanced: that and its high elo win rate there (our server's /riot/summary). Meta is gone (What's new 260). Scores are win rate points above or below 50%; a matchup counts how much better or worse the games
-  // went than the two champions' own win rates give, pulled toward that while games are few.
+  // ---- the draft (champ select on Summoner's Rift): both teams by role, each champion with its number in this draft and
+  // each team's total, and every champion ranked for a role you pick, by League's numbers at your rank (numS). Two lists
+  // (What's new 274), as a gold lead at 10 minutes doesn't call who wins the game. Balanced, for winning: win rate points
+  // above or below 50%. Matchups, for winning lane: the gold lead at 10 minutes.
   let advRole = '', advQ = ''; // the role picked to rank for ('': yours), and the search
   const advOpts = { mode: 'balanced', ...load('lpc-draft', {}) }, advFavs = new Set(load('lpc-favs', []).filter(Number.isInteger));
-  if (advOpts.mode === 'meta') advOpts.mode = 'matchups'; // Meta is gone (What's new 260; Rayan, 1 Dec): only high elo games with your team and against theirs
+  if (advOpts.mode === 'meta') advOpts.mode = 'matchups'; // Meta is gone (What's new 260; Rayan, 1 Dec)
   const usualRole = () => { const n = {}; for (const g of myHist || []) if (g.lane) n[g.lane] = (n[g.lane] || 0) + 1; return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || 'MIDDLE'; }; // the one you play most
   // a team's champions by role: League's position when it says, else the likeliest way to share out the roles left, from
   // how often each champion plays each role in high elo (or the positions Riot recommends for it)
@@ -25,72 +24,18 @@
     if (best[1]) rest.forEach((c, i) => out.set(c, best[1][i]));
     return out;
   }
-  // with (a) and against (e) each other champion in a champion's high elo games in a role (/riot/champ keeps who was on
-  // each team): champion -> [games, wins], the wins this one's; null while unknown. Worked out once for each answer.
-  const pairMemo = new WeakMap();
-  function pairsIn(c, role) {
-    const t = topNow(c, role, renderGame);
-    if (!t) return null;
-    if (!pairMemo.has(t)) {
-      const p = { a: new Map(), e: new Map() };
-      for (const g of t.all) for (const k of ['a', 'e']) for (const x of Array.isArray(g[k]) ? g[k] : []) if (Number.isInteger(x) && x > 0) { const v = p[k].get(x) || [0, 0]; v[0]++; v[1] += g.w; p[k].set(x, v); }
-      pairMemo.set(t, p);
-    }
-    return pairMemo.get(t);
-  }
-  // What's new 253 (Rayan, 28 Nov: "are these numbers actually correct"): how many games a part needs to count half,
-  // the other half being what the champions' own win rates give. Measured on our server's games that day: once luck is
-  // taken out, champions' win rates in a role differ by 1 to 1.5 points (K_WIN), lane matchups by about 3 (K_LANE), and
-  // a teammate or an enemy in another lane by 0 to 2 (K_PAIR, in the 40 most played champion-roles), so a handful of
-  // lucky games no longer moves a score. ponytail: measure again (sd of win rate minus luck, k = 0.25 / sd²) if they drift
-  const K_WIN = 1000, K_LANE = 250, K_PAIR = 2000;
+  // How many games a part needs to count half, the other half being what the champions' own win rates give. Measured on
+  // 35,487 real games (December 2026): champions' win rates in a role differ by 1.9 points (K_WIN), and a lane needs about
+  // 1,000 games to say more than the two win rates do (K_LANE). A teammate or an enemy in another lane was luck, so
+  // those are gone (What's new 274). ponytail: measure again (sd of win rate minus luck, k = 0.25 / sd²) if they drift
+  const K_WIN = 1000, K_LANE = 1000;
   const advBase = (x, r) => strong(x, r); // a champion's high elo win rate in a role, from last patch's on
   // the champions nobody can pick any more: picked (a teammate's hover isn't) or banned
   const advGone = (d) => new Set([...[...d.us, ...d.them].filter((p) => p.c > 0 && !p.hover).map((p) => p.c), ...(d.try ? d.bans || [] : csBans().flat())]);
-  // a blind pick, before their laner is known: how the 10 champions picked most in that lane in high elo (those still
-  // free) do against it there, from their own games, so 10 answers from our server cover every champion. Each one that
-  // goes 2 points or more better than the two champions' own win rates give (10 games or more, K_LANE) counts as often as it's
-  // picked there, and twice over, as their laner picks after seeing yours.
-  const vsMemo = new WeakMap(); // a champion's high elo games in a role -> its lane opponents by champion
-  function blindIn(c, role, gone) {
-    const by = (tiers() || { by: {} }).by[role];
-    if (!by) return null;
-    const all = [...by.values()].reduce((n, [g]) => n + g, 0), mine = advBase(c, role), left = [];
-    for (const [x, [g]] of [...by].filter(([x]) => x !== c && !gone.has(x)).sort((a, b) => b[1][0] - a[1][0]).slice(0, 10)) {
-      const t = topNow(x, role, renderGame);
-      if (!t) continue; // still on its way
-      if (!vsMemo.has(t)) vsMemo.set(t, new Map(t.vs.map((y) => [y.c, y])));
-      const v = vsMemo.get(t).get(c);
-      if (v && v.n >= 10) left.push({ x, n: v.n, w: v.n - v.w, sh: g / all }); // its games against x, and its wins
-    }
-    const bad = left.map((b) => { const e = clamp(mine - advBase(b.x, role) + 0.5); return { ...b, d: 100 * ((b.w + K_LANE * e) / (b.n + K_LANE) - e) }; })
-      .filter((b) => b.d <= -2).sort((a, b) => a.d * a.sh - b.d * b.sh), v = bad.reduce((s, b) => s + 2 * b.sh * b.d, 0);
-    return { v, bad: bad.map((b) => b.x), n: left.length, why: v <= -0.05 ? `Blind pick, their counters: ${bad.slice(0, 2).map((b, i) => `won ${b.w} of ${b.n}${i ? '' : ' games'} against ${champName(b.x)}`).join(', ')} (−${(-v).toFixed(1)})`
-      : left.length >= 5 ? 'Safe blind pick: none of the champions picked most in its lane beats it in high elo' : '' };
-  }
-  // a champion's score in a role in this draft: m (meta) and v (matchups, and while their laner isn't known the risk of
-  // a blind pick, when given the champions gone), with why
-  function advScore(c, role, mates, foes, gone) {
-    const base = advBase, [n, w] = recIn(c, role), mine = base(c, role), r = POS[role].toLowerCase();
-    const why = [n ? `High elo ${r}: ${pct(w / n)} won in ${n} games` : `No high elo games as ${r} yet`];
-    let v = 0;
-    const parts = []; // each term on its own (What's new 189): the top 3's pictures, and Bot lane first weighs them
-    const add = (games, wins, e, k, text, part) => {
-      if (!(games > 0)) return;
-      const d = 100 * ((wins + k * e) / (games + k) - e);
-      v += d;
-      parts.push({ ...part, d, n: games, w: wins });
-      why.push(`${text}: won ${wins} of ${games} (${d > -0.05 ? '+' : '−'}${Math.abs(d).toFixed(1)})`); // no −0.0
-    };
-    for (const f of foes) {
-      const lane = f.role === role, x = lane ? ((topNow(f.c, role, renderGame) || {}).vs || []).find((y) => y.c === c) : null, p = lane ? null : (pairsIn(f.c, f.role) || { e: new Map() }).e.get(c);
-      if (x) add(x.n, x.n - x.w, clamp(mine - base(f.c, role) + 0.5), K_LANE, `Against ${champName(f.c)} in lane`, { k: 'lane', c: f.c, role, gold: x.gold == null ? null : -x.gold });
-      else if (p) add(p[0], p[0] - p[1], clamp(mine - base(f.c, f.role) + 0.5), K_PAIR, `Against ${champName(f.c)}`, { k: 'foe', c: f.c, role: f.role });
-    }
-    for (const a of mates) { const p = (pairsIn(a.c, a.role) || { a: new Map() }).a.get(c); if (p) add(p[0], p[1], clamp(mine + base(a.c, a.role) - 0.5), K_PAIR, `With ${champName(a.c)}`, { k: 'mate', c: a.c, role: a.role }); }
-    const bl = gone && !foes.some((f) => f.role === role) ? blindIn(c, role, gone) : null;
-    if (bl) { v += bl.v; parts.push({ k: 'blind', d: bl.v, bad: bl.bad, n: bl.n }); if (bl.why) why.push(bl.why); }
-    return { m: 100 * (mine - 0.5), v, why, parts };
+  // a champion for winning, in points: m its win rate in the role, l what its games against their laner (foe) add to that
+  function winIn(c, role, foe) {
+    const mine = advBase(c, role), x = foe ? laneVs(numS(), role, c, foe) : null, e = x ? clamp(mine - advBase(foe, role) + 0.5) : 0;
+    return { m: 100 * (mine - 0.5), l: x ? 100 * (adj(x[1], x[0], K_LANE, e) - e) : 0, x };
   }
   // both teams now: each player's champion (a teammate's hover too) and role, each champion with its score
   function advNow() {
@@ -103,17 +48,15 @@
     };
     return advFill({ us: side(cs.myTeam, true), them: side(cs.theirTeam, false) });
   }
-  function advFill(d) { // each champion in a draft with its score. d.try: a draft not from League (Try a draft, Mock draft), d.bans its bans
-    const known = (l) => l.filter((p) => p.c > 0 && p.role), gone = advGone(d);
-    for (const [mine, other] of [[d.us, d.them], [d.them, d.us]]) for (const p of known(mine)) Object.assign(p, advScore(p.c, p.role, known(mine).filter((q) => q !== p), known(other), gone));
+  function advFill(d) { // each champion in a draft with its part in who's ahead. d.try: a draft not from League (Try a draft, Mock draft), d.bans its bans
+    for (const [mine, other] of [[d.us, d.them], [d.them, d.us]]) for (const p of mine) if (p.c > 0 && p.role) { const w = winIn(p.c, p.role, laneIn(other, p.role)); p.v = w.m + w.l; }
     return d;
   }
+  const laneIn = (team, role) => (team.find((p) => p.c > 0 && p.role === role) || {}).c || 0; // a team's champion in a role
   // the champions to rank for a role: those with 10 high elo games there that play it (playsIn), yours with 2 games
   // there, your favorites Riot recommends there; or, while searching, every champion with that in its name. Banned and
   // picked ones are greyed out; ones League won't let you pick (or ban, on your ban turn), like champions you don't own,
   // are left out, as in League's own grid and on the phone (What's new 231).
-  // What's new 189: Matchups the draft's matchups (Bot lane first weighing them for an ADC or a support) and what your
-  // team lacks; Balanced also the high elo win rate, and your own games, mastery and games with your duo (advYours)
   function advPool(role, d, q = advQ.trim().toLowerCase()) {
     const t = tiers(), a = d.try ? null : myAction(), can = new Set((d.try ? [] : (a && a.type === 'ban' ? bannable : pickable)) || []);
     const mine = new Map(), taken = advGone(d);
@@ -125,25 +68,28 @@
   }
   // a champion's number for a role in draft d, by the mode: the list's, and your champion's in the draft rows (What's
   // new 251; Rayan, 28 Nov: the rows showed the draft's score alone, so your Gwen was −4.8 there and −1.8 in the list)
+  // win: Balanced's number, which every list that isn't the lane goes by in both modes. gold: Matchups', in hundreds and
+  // to the nearest 10 before anything is coloured or added up, so the two teams' totals mirror each other
   function advRank(role, d, taken = advGone(d)) {
-    const mates = d.us.filter((p) => p.c > 0 && p.role && p.role !== role), foes = d.them.filter((p) => p.c > 0 && p.role);
-    const need = needIn(d, role), yours = advYours(role, d), duo = yours && !d.try ? duoNow() : null, bot = botFirst(role);
+    const S = numS(), foe = laneIn(d.them, role), r = POS[role].toLowerCase(), inGold = advOpts.mode === 'matchups', e = eloIn(eloNow());
+    const need = needIn(d, role), yours = advYours(role, d), duo = yours && !d.try ? duoNow() : null;
+    const free = foe ? [] : [...((tiers() || { by: {} }).by[role] || [])].filter(([c]) => !taken.has(c)).sort((a, b) => b[1][0] - a[1][0]).map(([c, [n]]) => [c, n]); // whom they may still pick, most picked first
     return (id) => {
-      const x = advScore(id, role, mates, foes, taken), w = bot ? x.parts.reduce((n, p) => n + p.d * (botTerm(p, role) ? 1 : 0.25), 0) : x.v, why = [...x.why];
-      const me = yours ? (d.sqk ? sqMine(d.sqk, role, id, why) : mineScore(id, why, role)) : 0, nd = needFor(champOf(id), need, why), du = duoPart(id, duo, duo && duo.c, role);
-      if (du && du.n) why.push(`With ${duo.name}: won ${du.w} of ${du.n}`);
-      return { id, ...x, why, w, du, s: w + nd + (du ? du.s : 0) + (advOpts.mode === 'balanced' ? x.m + me : 0), off: taken.has(id), fav: !d.foe && advFavs.has(id) };
+      const { m, l, x } = winIn(id, role, foe), [n, w] = recIn(id, role), gold = tens(foe ? edgeOf(S, role, id, foe) : goldBlind(S, role, id, free));
+      const bad = foe ? [] : free.filter(([c]) => c !== id).slice(0, 10).filter(([c]) => edgeOf(S, role, id, c) <= -LEAD).map(([c]) => c);
+      const by = [n ? `${e[0].toUpperCase() + e.slice(1)} ${r}: ${pct(w / n)} won in ${n} games` : `No ${e} games as ${r} yet`]; // why Balanced ranks it there
+      if (x) by.push(`Against ${champName(foe)} in lane: won ${x[1]} of ${x[0]} (${l > -0.05 ? '+' : '−'}${Math.abs(l).toFixed(1)})`); // no −0.0
+      const me = yours ? (d.sqk ? sqMine(d.sqk, role, id, by) : mineScore(id, by, role)) : 0, nd = needFor(champOf(id), need, by), du = duoPart(id, duo, duo && duo.c, role);
+      if (du && du.n) by.push(`With ${duo.name}: won ${du.w} of ${du.n}`);
+      const lead = foe ? [`${goldTxt(gold)} gold at 10 minutes against ${champName(foe)}${DUO[role] ? ', yours and your partner’s' : ''}`, x ? `From ${x[0]} games` : 'Few games against each other: from each one’s usual lead']
+        : [`${goldTxt(gold)} gold at 10 minutes against the 10 picked most here`, ...(bad.length ? [`Behind ${andList(bad.slice(0, 3).map(champName))}`] : [])];
+      const win = m + l + nd + me + (du ? du.s : 0);
+      return { id, m, win, gold, foe, lane: x, bad, du, why: inGold ? lead : by, s: inGold ? gold : win, off: taken.has(id), fav: !d.foe && advFavs.has(id) };
     };
   }
-  // Bot lane first (What's new 189): for an ADC or a support, your lane (with your partner, against their ADC and
-  // support) counts 4 times the rest of the draft, 80/20
-  const botFirst = (role) => !!DUO[role] && advOpts.bot !== false;
-  const botTerm = (p, role) => p.k === 'lane' || p.k === 'blind' || (p.k === 'foe' && !!DUO[p.role]) || (p.k === 'mate' && p.role === DUO[role]);
-  // your own part of a list (What's new 264; Rayan, 4 Dec, of Matchups: "all the top champions are ones that i played
-  // mostly"): your games, mastery and games with your duo count only in Balanced, and only in your own role (any role when
-  // League gives none, and on the draft board). Matchups added your duo games in every role, so your duo champions
-  // topped every list, and Balanced added your games to the champions your teammates might play.
-  const advYours = (role, d) => advOpts.mode === 'balanced' && !d.foe && (!!d.try || !myPos() || role === myPos());
+  // your own part of a list (What's new 264): your games, mastery and games with your duo count only for winning, never in
+  // Matchups, and only in your own role (any role when League gives none, and on the draft board)
+  const advYours = (role, d) => !d.foe && (!!d.try || !myPos() || role === myPos());
   // what a team lacks once three others have champions (teamNeeds, for any draft): the other roles' champions (What's
   // new 264: it left out yours, not the one in the role being ranked)
   function needIn(d, role) {
@@ -171,34 +117,38 @@
     return -5; // new to you
   }
   const advBand = (s) => { const i = [3, 1.5, 0, -1.5, -3.5].findIndex((m) => s >= m); return String(i < 0 ? 0 : 5 - i); }; // a score's colour, 5 best
-  const advBadge = (s) => { const b = document.createElement('b'); b.className = 'dsc'; b.dataset.s = advBand(s); b.textContent = `${s > -0.05 ? '+' : '−'}${Math.abs(s).toFixed(1)}`; return b; };
+  const scoreTxt = (s, gold) => (gold ? goldTxt(s) : `${s > -0.05 ? '+' : '−'}${Math.abs(s).toFixed(1)}`);
+  const advBadge = (s, gold = advOpts.mode === 'matchups') => { const b = document.createElement('b'); b.className = 'dsc'; b.dataset.s = advBand(s); b.textContent = scoreTxt(s, gold); return b; };
   let advLast = null; // the draft the helper drew last (d, the role, the ranked champions, your duo), for the box beside a teammate
   function renderAdv(td, tdRole) { // td: the draft board's draft for its picked slot (role tdRole), else champ select's
-    // What's new 268 (Rayan, 22 Dec: every champion +0.0): with our server down, the numbers kept from before had no
-    // matchups, so champ select waits for it to answer again, as for a fresh start
-    const t = tiers(), show = !!t && !!t.n && (!!td || (mapNow() === 11 && !cs.benchEnabled && riotOn));
+    numCheck();
+    const t = tiers(), show = !!t && !!t.n && (!!td || (mapNow() === 11 && !cs.benchEnabled));
     $('draft').hidden = !show || !!td;
     $('dPool').hidden = !show;
-    if (!td) advWord = '';
-    // What's new 265 (Rayan, 11 Dec: only Banned showed): without our server's high elo numbers the helper hid with no word
+    if (!td) advWord = advWhen = '';
+    // What's new 265 (Rayan, 11 Dec: only Banned showed): without its numbers the helper hid with no word
     const wait = !show && !td && mapNow() === 11 && !cs.benchEnabled;
     $('advWait').hidden = !wait;
-    if (wait) $('advWait').textContent = riotOn ? 'Our server has no high elo games counted yet, so there’s nothing to rank champions by.' : riotAsked ? 'Our server didn’t answer, so the pick helper can’t rank champions. Premade asks again every minute.' : 'Loading the high elo numbers for the pick helper…';
+    if (wait) $('advWait').textContent = numTried ? 'Couldn’t load the pick helper’s numbers, trying again in a minute.' : 'Loading…';
     if (!show) { $('dTop').hidden = true; advLast = null; return; }
     if (!ddVersion) ddSoon();
-    const d = td || advNow(), mean = (l) => { const k = l.filter((p) => p.c > 0 && p.role); return k.length ? k.reduce((n, p) => n + p.m + p.v, 0) / k.length : 0; }, full = (l) => l.filter((p) => p.c > 0).length >= 5, gap = mean(d.us) - mean(d.them);
-    if (!td && full(d.us) && full(d.them)) advWord = gap >= 1.5 ? 'ahead' : gap <= -1.5 ? 'behind' : 'even'; // ponytail: 1.5 win rate points a champion, the draft colours' middle step; tune with real drafts
+    const d = td || advNow(), mean = (l) => { const k = l.filter((p) => p.c > 0 && p.role); return k.length ? k.reduce((n, p) => n + p.v, 0) / k.length : 0; }, full = (l) => l.filter((p) => p.c > 0).length >= 5, gap = mean(d.us) - mean(d.them);
+    if (!td && full(d.us) && full(d.them)) {
+      advWord = gap >= 1 ? 'ahead' : gap <= -1 ? 'behind' : 'even'; // 1 point a champion: said in 1 of 4 real drafts, and right in 56%
+      const [us, them] = [d.us, d.them].map((l) => Object.fromEntries(l.map((p) => [p.role, p.c]))), v = Object.keys(POS).every((r) => us[r] && them[r]) ? early(numS(), us, them) : 0;
+      advWhen = v >= 0.7 ? 'You win early, they win after 30 minutes' : v <= -0.7 ? 'They win early, you win after 30 minutes' : '';
+    }
     const role = td ? tdRole : advRole || myPos() || usualRole(), pool = advPool(role, d), a = td ? null : myAction(), duo = td ? null : duoNow(), now = td ? [] : csActions().filter((x) => x.isInProgress).map((x) => x.actorCellId);
     advLast = { d, role, pool, duo };
-    // a slot's number as in its role's list (yours: What's new 251), the others' without your games (264: they had the
-    // high elo win rate in Matchups too)
+    // a slot's number as in its role's list (yours: What's new 251), the others' without your games (264)
     const sv = new Map(), shown = (p) => sv.get(p) || sv.set(p, advRank(p.role, p.me ? d : d.us.includes(p) ? { ...d, foe: true } : { ...d, us: d.them, them: d.us, foe: true })(p.c)).get(p);
     const you = d.us.find((p) => p.me && p.c > 0 && p.role), yx = you && shown(you);
     const own = td ? tryD[tryAt()[0]][role] | 0 : 0; // the picked slot's own champion
-    if (td) renderMu(own, tryD[tryAt()[0] === 'us' ? 'them' : 'us'][role] | 0, role, pool.find((x) => x.id === own));
+    if (td) renderMu(own, tryD[tryAt()[0] === 'us' ? 'them' : 'us'][role] | 0, role);
     else $('dMu').hidden = true;
-    const key = JSON.stringify([!!td, td && td.foe, own, role, advOpts, advQ, ddVersion, a && [a.championId, a.type, a.isInProgress], now, duo && [duo.cell, duo.c, duo.games.length], (myHist || []).length,
-      [d.us, d.them].map((l) => l.map((p) => [p.c, p.role, p.hover, p.me, p.why])), pool.map((x) => [x.id, x.s.toFixed(1), x.off, x.fav, x.why]), yx && [yx.s.toFixed(1), yx.why]]);
+    $('dModes').hidden = false;
+    const key = JSON.stringify([!!td, td && td.foe, own, role, advOpts, numKey(), advQ, ddVersion, a && [a.championId, a.type, a.isInProgress], now, duo && [duo.cell, duo.c, duo.games.length], (myHist || []).length,
+      [d.us, d.them].map((l) => l.map((p) => [p.c, p.role, p.hover, p.me])), pool.map((x) => [x.id, x.s.toFixed(1), x.off, x.fav, x.why]), yx && [yx.s.toFixed(1), yx.why]]);
     if ($('draft').dataset.key === key) return;
     $('draft').dataset.key = key;
     for (const b of $('dRoles').children) b.setAttribute('aria-selected', String(b.dataset.role === role));
@@ -219,11 +169,11 @@
       }));
       const k = side.filter((p) => p.c > 0 && p.role), sum = k.reduce((n, p) => n + shown(p).s, 0);
       sc.hidden = !k.length;
-      if (k.length) { sc.dataset.s = advBand(sum / k.length); sc.textContent = `${sum > -0.05 ? '+' : '−'}${Math.abs(sum).toFixed(1)}`; }
+      if (k.length) { sc.dataset.s = advBand(sum / k.length); sc.textContent = scoreTxt(sum, advOpts.mode === 'matchups'); }
     }
-    const by = { matchups: 'how each does with your team and against theirs', balanced: 'their high elo win rate and how each does with your team and against theirs' }[advOpts.mode];
-    const blind = !d.them.some((p) => p.c > 0 && p.role === role); // their laner isn't known: safe blind picks first
-    $('dNote').textContent = td ? (pool.length ? `Ranked by ${by}. No score: few high elo games as ${POS[role].toLowerCase()}.` : advQ ? 'No champion by that name.' : `Nobody has 10 high elo games as ${POS[role].toLowerCase()} yet.`) : `${POS[role]}: ${pool.length ? `champions by ${by}.${blind ? ' Their laner isn’t picked yet, so champions they can counter rank lower.' : ''} Hold the mouse on one to see why, and right-click one to make it a favorite.` : advQ ? `no champion by that name you can ${a && a.type === 'ban' ? 'ban' : 'pick'}.` : 'no champion has 10 high elo games here yet.'}`;
+    const foe = laneIn(d.them, role), r = POS[role].toLowerCase();
+    const by = advOpts.mode === 'matchups' ? `their gold lead over ${foe ? champName(foe) : 'the 10 picked most here'} at 10 minutes` : `how often they win${foe ? `, also against ${champName(foe)}` : ''}, and what your team lacks`;
+    $('dNote').textContent = td ? (pool.length ? `Ranked by ${by}. No score: few games as ${r}.` : advQ ? 'No champion by that name.' : `Nobody has 10 games as ${r} yet.`) : `${POS[role]}: ${pool.length ? `champions by ${by}. Hold the mouse on one to see why, and right-click one to make it a favorite.` : advQ ? `no champion by that name you can ${a && a.type === 'ban' ? 'ban' : 'pick'}.` : 'no champion has 10 games here yet.'}`;
     $('dGrid').replaceChildren(...pool.map((x) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -243,46 +193,38 @@
         const b = mkBtn('dchamp', [Object.assign(new Image(), { src: champImg(id), alt: champName(id) })], () => {}, own === id);
         b.dataset.c = id;
         b.setAttribute('aria-disabled', String(gone.has(id)));
-        b.title = `${champName(id)}${gone.has(id) ? ': on the board' : `: few high elo games as ${POS[role].toLowerCase()}`}`;
+        b.title = `${champName(id)}${gone.has(id) ? ': on the board' : `: few games as ${r}`}`;
         return b;
       }));
     }
     renderTop(d, role, pool, a, duo);
   }
   // ---- the top 3 (What's new 189): the first three of the same ranking in big rows, a word each (no percentages) and
-  // why as pictures: your lane (or a blind pick's risk), your team, your own games and your games with your duo
+  // why as pictures: your lane by gold at 10 minutes (or a blind pick's risk), and in Balanced your own games and your
+  // games with your duo
   const GRADES = [[3, 'great', 'Great'], [1.5, 'good', 'Good'], [-1.5, 'ok', 'OK'], [-Infinity, 'risky', 'Risky']]; // the draft colours' steps
   const elm = (t, cls, ...kids) => { const e = document.createElement(t); if (cls) e.className = cls; e.append(...kids); return e; };
   const grade = (s) => { const [, g, t] = GRADES.find(([m]) => s >= m), e = elm('span', 'grade', t); e.dataset.g = g; return e; };
   const champFace = (c, cls = '') => Object.assign(new Image(), { src: champImg(c), alt: champName(c), title: champName(c), className: cls });
   const blocks = (l) => elm('span', 'blk sm', ...l.slice(0, 10).map((g) => elm('i', g.w || g.win ? 'w' : ''))); // newest first
   const wrec = (l) => { const w = l.filter((g) => g.w || g.win).length; return `${w}W ${l.length - w}L`; };
-  function laneBar(v) { const i = elm('i', v > 0 ? 'up' : 'down'); i.style.width = `${Math.min(50, Math.abs(v) * 5)}%`; return elm('span', 'lbar', i); } // ponytail: 10 points fills a side
+  function laneBar(h) { const i = elm('i', h > 0 ? 'up' : 'down'); i.style.width = `${Math.min(50, Math.abs(h) * 12.5)}%`; return elm('span', 'lbar', i); } // h: gold in hundreds, 400 fills a side
+  const goldAt = (h) => elm('small', 'wcap', h ? `${goldTxt(h)} gold at 10` : 'Even gold at 10');
   // o: pair (their half, before you and your duo pick), s (its score), duo and du (your games together), compact (Mock
-  // draft: lane and team only), board (the draft board: With, Against, and You or, for their team, Tier), click, pressed, hov
+  // draft: lane only), board (the draft board: for their team, Tier), click, pressed, hov
   function topRow(x, d, role, o = {}) {
     const b = mkBtn('bigrow', [], o.click || (() => {}), o.pressed), bot = !!DUO[role], why = elm('span', 'why');
     const g = (label, title, ...kids) => { const w = elm('span', 'wg', elm('small', '', label), ...kids); w.title = title; why.append(w); };
     b.title = x.why.join('\n');
     b.append(elm('span', 'bigpic', champFace(x.id), ...(o.pair ? [champFace(o.pair.id)] : [])), elm('span', 'bighead', elm('b', '', o.pair ? `${champName(x.id)} + ${champName(o.pair.id)}` : champName(x.id)), grade(o.s == null ? x.s : o.s), ...(o.hov ? [elm('span', 'hov', o.hov)] : [])), why);
-    const foes = d.them.filter((p) => p.c > 0 && (bot ? !!DUO[p.role] : p.role === role)), partner = o.pair ? o.pair.id : bot ? (d.us.find((p) => p.role === DUO[role] && p.c > 0) || {}).c : 0;
-    if (foes.length) { // the lane bar from the middle: green right, you win the lane; orange left, you lose it
-      const lane = x.parts.filter((p) => (bot ? botTerm(p, role) && p.k !== 'blind' : p.k === 'lane')), gold = (x.parts.find((p) => p.k === 'lane') || {}).gold;
-      g(bot ? 'Bot lane' : 'Lane', lane.map((p) => `${p.k === 'mate' ? 'With' : 'Against'} ${champName(p.c)}: won ${p.w} of ${p.n}`).join('\n') || 'Few high elo games in this lane yet',
-        elm('span', 'wp', ...(partner ? [champFace(partner), elm('span', 'gap')] : []), ...foes.map((p) => champFace(p.c)), laneBar(lane.reduce((n, p) => n + p.d, 0))), ...(gold == null ? [] : [elm('small', 'wcap', gold ? `${gold > 0 ? '+' : '−'}${Math.abs(gold)} gold at 10` : 'Even gold at 10')]));
-    } else if (!o.compact) { // their laner isn't picked yet
-      const bl = x.parts.find((p) => p.k === 'blind'), bad = bl ? bl.bad : [];
-      if (bl) g('Blind pick', 'The champions picked most in this lane in high elo that beat it', elm('span', 'wp', ...bad.slice(0, 3).map((c) => champFace(c, 'fade'))),
-        elm('small', bad.length ? 'wcap' : 'wcap none', bad.length ? `${bad.length} of the most picked beat${bad.length === 1 ? 's' : ''} it` : bl.n >= 5 ? 'Safe: none of the 10 most picked beats it' : 'Their laner isn’t picked yet'));
-    }
-    const mates = d.us.filter((p) => p.c > 0 && p.role && p.role !== role && !p.me && !(bot && p.role === DUO[role])), with_ = (p) => x.parts.find((q) => q.k === 'mate' && q.c === p.c);
-    if (mates.length) g(o.board ? 'With' : 'Team', mates.map((p) => { const q = with_(p); return `With ${champName(p.c)}: ${q ? `won ${q.w} of ${q.n}` : 'few high elo games together'}`; }).join('\n'),
-      elm('span', 'wp', ...mates.map((p) => { const q = with_(p); return elm('span', 'fm', champFace(p.c), elm('i', !q ? '' : q.d >= 1 ? 'up' : q.d <= -1 ? 'down' : '')); })));
-    const others = o.board ? d.them.filter((p) => p.c > 0 && !foes.includes(p)) : [], vs_ = (p) => x.parts.find((q) => q.k === 'foe' && q.c === p.c);
-    if (others.length) g('Against', others.map((p) => { const q = vs_(p); return `Against ${champName(p.c)}: ${q ? `won ${q.w} of ${q.n}` : 'few high elo games against each other'}`; }).join('\n'),
-      elm('span', 'wp', ...others.map((p) => { const q = vs_(p); return elm('span', 'fm', champFace(p.c), elm('i', !q ? '' : q.d >= 1 ? 'up' : q.d <= -1 ? 'down' : '')); })));
+    if (x.foe) { // the lane bar from the middle: green right, you're ahead in lane; orange left, you're behind
+      const foes = d.them.filter((p) => p.c > 0 && (bot ? !!DUO[p.role] : p.role === role)), partner = o.pair ? o.pair.id : bot ? laneIn(d.us, DUO[role]) : 0;
+      g(bot ? 'Bot lane' : 'Lane', `${goldTxt(x.gold)} gold at 10 minutes against ${champName(x.foe)}${x.lane ? `, from ${x.lane[0]} games` : ''}`,
+        elm('span', 'wp', ...(partner ? [champFace(partner), elm('span', 'gap')] : []), ...foes.map((p) => champFace(p.c)), laneBar(x.gold)), goldAt(x.gold));
+    } else if (!o.compact) g('Blind pick', x.bad.length ? 'Of the 10 picked most here, the ones that get 150 gold or more ahead of it by 10 minutes' : 'None of the 10 picked most here gets 150 gold ahead of it by 10 minutes', // their laner isn't picked yet
+      ...(x.bad.length ? [elm('span', 'wp', ...x.bad.slice(0, 3).map((c) => champFace(c, 'fade')))] : [elm('small', 'wcap', 'Safe')]));
     if (o.board && d.foe) { const t = elm('span', 'tl', tierOf(x.id, role)); t.dataset.t = t.textContent; g('Tier', 'Its tier in high elo for this role', elm('span', 'wp', t)); }
-    const all = o.compact || !advYours(role, d) ? null : myOn(x.id), mine = all && all.filter((g) => g.lane === role); // in this role, as its score (What's new 254), and only where they count (264)
+    const all = o.compact || advOpts.mode === 'matchups' || !advYours(role, d) ? null : myOn(x.id), mine = all && all.filter((g) => g.lane === role); // in this role, as its score (What's new 254), and only where they count (264)
     if (mine) g('You', 'Your own games on it in this role, newest first', ...(mine.length ? [blocks(mine), elm('small', 'wcap', wrec(mine))] : [elm('small', 'wcap none', 'Not played')]));
     if (o.duo) {
       const l = (o.du || x.du || { l: [] }).l;
@@ -294,21 +236,18 @@
     const show = !!d.try || (!!a && a.type !== 'ban'); // not on your ban turn (Bans for you shows), nor once you've picked
     $('dTop').hidden = !show;
     if (!show) return;
-    const bot = !!DUO[role], partner = d.us.find((p) => p.role === DUO[role] && p.c > 0), foes = d.them.filter((p) => p.c > 0 && DUO[p.role]);
-    $('dBotBox').hidden = $('dBotNote').hidden = !bot;
-    $('dBot').checked = botFirst(role);
-    $('dBotNote').textContent = botFirst(role) ? `${d.foe ? 'Their' : 'Your'} lane${partner ? ` with ${champName(partner.c)}` : ''}${foes.length ? `, against ${foes.map((p) => champName(p.c)).join(' and ')},` : ''} counts 4 times the rest of the draft.` : 'Every part of the draft counts the same.';
+    const bot = !!DUO[role];
     const me = d.us.find((p) => p.me), dp = duo && d.us.find((p) => p.cell === duo.cell), own = d.try ? tryD[tryAt()[0]][role] | 0 : 0, on = (c) => !!a && a.championId === c;
     const plan = d.try ? null : ((sqCsPlan() || { picks: [] }).picks.find((p) => p.k === 'me' && p.plan && p.r === role) || null), free = pool.filter((x) => !x.off && x.id !== own).sort((x, y) => !!plan && (y.id === plan.c) - (x.id === plan.c)); // your squad's plan for you first (What's new 223)
     $('dSub').hidden = !d.try;
     $('dSub').textContent = d.foe ? (own ? 'Other picks for them' : 'What beats your team here') : own ? 'Other picks' : 'Best picks';
     const click = (c) => () => (d.try ? tryPut(c) : a && a.isInProgress && a.championId === c ? lockIn(c) : hover(c)); // as a square in the grid
-    const yours = advYours(role, d); // your games with your duo count (What's new 264)
+    const yours = advOpts.mode === 'balanced' && advYours(role, d); // your games with your duo count (What's new 264)
     if (bot && dp && dp.pos === DUO[role] && me && me.pos === role && me.hover && dp.hover && !dp.c) { // you and your duo both still choosing: the best pairs
       const r2 = DUO[role], theirs = advPool(r2, d, '').filter((x) => !x.off), pairs = [];
       for (const x of free.slice(0, 6)) for (const y of theirs.slice(0, 6)) if (y.id !== x.id) {
-        const p = (pairsIn(x.id, role) || { a: new Map() }).a.get(y.id), e = clamp(advBase(x.id, role) + advBase(y.id, r2) - 0.5), du = yours ? duoPart(x.id, duo, y.id, role) : null;
-        pairs.push({ x, y, du, s: x.s - (x.du ? x.du.s : 0) + y.s + (p ? 100 * ((p[1] + K_PAIR * e) / (p[0] + K_PAIR) - e) : 0) + (du ? du.s : 0) });
+        const du = yours ? duoPart(x.id, duo, y.id, role) : null;
+        pairs.push({ x, y, du, s: x.s + y.s + (yours ? (du ? du.s : 0) - (x.du ? x.du.s : 0) : 0) }); // your games on the pair, not on x alone
       }
       $('dTopHead').textContent = `Top 3 pairs for you and ${duo.name}`;
       // ponytail: a pair's word goes by half its score, as two champions' scores add up; tune with real drafts
@@ -319,35 +258,29 @@
     $('dTopRows').replaceChildren(...free.slice(0, 3).map((x) => topRow(x, d, role, { board: !!d.try, duo: dp && yours ? duo : null, click: click(x.id), pressed: d.try ? undefined : on(x.id), hov: on(x.id) ? 'Hovering' : '' })));
     if (!free.length) $('dTopRows').append(elm('p', 'hint', myHist || d.try ? 'Nothing to go by for this role yet: search for a champion below.' : 'Loading your recent games…'));
   }
-  $('dBot').addEventListener('change', () => { advOpts.bot = $('dBot').checked; store.set('lpc-draft', JSON.stringify(advOpts)); renderGame(); });
-  // What's new 189: hold the mouse on a teammate's card (or Tab to it) for your 3 best picks with their champion: half how
-  // each goes with it (its high elo games with both on one team, and your games together when it's your duo), half the
-  // rest of the draft. Once you lock in, how your champion goes with theirs.
+  // What's new 189: hold the mouse on your duo's card (or Tab to it) for your 3 best picks with their champion: half your
+  // games together on the pair, half the rest of the draft. Once you lock in, your games with yours and theirs. Only your
+  // duo's since What's new 274 (Rayan, 27 Dec): how two champions go together in other people's games was luck.
   let palAt = ''; // the card or slot the mouse is on (its data-pal)
   const pals = {};
   const palBox = (host, parent) => pals[host.id] || (pals[host.id] = parent.appendChild(Object.assign(elm('div', 'hbox'), { ariaHidden: 'true' })));
   function palFill(box, p) {
     if (sqCsSwaps(box, p)) return; // a squad friend still choosing: their swaps (What's new 223)
-    const L = advLast, on = !!L && !!p && p.c > 0 && !p.me;
+    const { d, role, pool, duo } = advLast || {}, me = d && d.us.find((q) => q.me), locked = !!me && me.c > 0 && !me.hover && !d.try, on = !!d && !!p && p.c > 0 && !p.me && !!duo && p.cell === duo.cell && advYours(locked ? me.role : role, d);
     box.toggleAttribute('data-on', on);
     if (!on) return;
-    const { d, role, pool, duo } = L, me = d.us.find((q) => q.me), isDuo = !!duo && p.cell === duo.cell && advYours(me && me.c > 0 && !me.hover ? me.role : role, d); // your games together count (What's new 264)
-    const pairD = (parts, c) => (parts.find((q) => q.k === 'mate' && q.c === c) || { d: 0 }).d;
     const bar = (v) => { const i = elm('i', v >= 1 ? 'up' : v <= -1 ? 'down' : 'even'); i.style.width = `${Math.round(100 * clamp((v + 6) / 12))}%`; return elm('span', 'hbar', i); };
     let kids;
-    if (me && me.c > 0 && !me.hover && !d.try) { // you locked in: your champion with theirs
-      const q = (me.parts || []).find((x) => x.k === 'mate' && x.c === p.c), du = isDuo ? duoPart(me.c, duo, p.c, me.role) : null, P = (q ? q.d : 0) + (du ? du.s : 0);
-      kids = [elm('p', 'hhead', elm('b', '', `Your ${champName(me.c)} with ${champName(p.c)}`), elm('span', '', 'You locked in, so this is how the two go together')),
-        elm('div', 'hrow', champFace(me.c), elm('span', 'hname', `${champName(me.c)} + ${champName(p.c)}`, grade(P)), elm('span', 'hpic', bar(P), ...(du && du.n ? [blocks(du.l)] : []))),
-        elm('p', 'hfoot', `${q ? `High elo: won ${q.w} of ${q.n} with both on one team.` : 'Few high elo games with both on one team yet.'}${du ? ` You two: ${du.n ? wrec(du.l) : 'no games'}.` : ''}`)];
+    if (locked) { // your champion with theirs
+      const du = duoPart(me.c, duo, p.c, me.role);
+      kids = [elm('p', 'hhead', elm('b', '', `Your ${champName(me.c)} with ${champName(p.c)}`)),
+        elm('div', 'hrow', champFace(me.c), elm('span', 'hname', `${champName(me.c)} + ${champName(p.c)}`, ...(du.n ? [grade(du.s)] : [])), elm('span', 'hpic', bar(du.s), ...(du.n ? [blocks(du.l)] : []))),
+        elm('p', 'hfoot', `You two: ${du.n ? wrec(du.l) : 'no games'}.`)];
     } else {
-      const wP = botFirst(role) && p.role !== DUO[role] ? 0.25 : 1, rows = pool.filter((x) => !x.off).map((x) => {
-        const du = isDuo ? duoPart(x.id, duo, p.c, role) : null, P = pairD(x.parts, p.c) + (du ? du.s : 0), R = x.s - wP * pairD(x.parts, p.c) - (isDuo && x.du ? x.du.s : 0);
-        return { x, P, du, b: 0.5 * 4 * P + 0.5 * R }; // ponytail: the x4 brings one pair to the size of the rest of the draft; tune with real drafts
-      }).sort((a, b) => b.b - a.b).slice(0, 3);
+      const rows = pool.filter((x) => !x.off).map((x) => { const du = duoPart(x.id, duo, p.c, role); return { x, du, b: 0.5 * du.s + 0.5 * (x.win - (x.du ? x.du.s : 0)) }; }).sort((a, b) => b.b - a.b).slice(0, 3);
       kids = [elm('p', 'hhead', elm('b', '', `Best for you with ${champName(p.c)}`), elm('span', '', `${POS[role]} · the whole draft counts`)),
-        ...rows.map((r) => elm('div', 'hrow', champFace(r.x.id), elm('span', 'hname', champName(r.x.id), grade(r.b)), elm('span', 'hpic', bar(r.P), ...(r.du && r.du.n ? [blocks(r.du.l)] : [])))),
-        elm('p', 'hfoot', `Half how each goes with ${champName(p.c)}, half the rest of the draft.${isDuo ? ' Blocks: your games together on that pair.' : ''}`)];
+        ...rows.map((r) => elm('div', 'hrow', champFace(r.x.id), elm('span', 'hname', champName(r.x.id), grade(r.b)), elm('span', 'hpic', bar(r.du.s), ...(r.du.n ? [blocks(r.du.l)] : [])))),
+        elm('p', 'hfoot', 'Half your games together on that pair, half the rest of the draft.')];
     }
     const html = kids.map((e) => e.outerHTML).join('');
     if (box.dataset.html !== html) { box.dataset.html = html; box.replaceChildren(...kids); } // made again every second: only when it changed
@@ -377,9 +310,9 @@
     const [a, b] = t === 'us' ? [tryD.us, tryD.them] : [tryD.them, tryD.us], side = (m, ally) => Object.keys(POS).map((x) => ({ c: (ally && x === r ? 0 : m[x]) | 0, pos: x, role: x, me: ally && x === r, hover: false, pal: '' }));
     return advFill({ try: true, foe: t === 'them', sqk: t === 'us' && tryD.who[r] !== 'me' ? tryD.who[r] || '' : '', us: side(a, true), them: side(b, false), bans: tryD.bans }); // sqk: a squad friend's slot, ranked by their games, not yours
   }
-  let tryMemo = {}, topsVer = 0; // topsVer: one more for each answer from /riot/champ
+  let tryMemo = {};
   function tryRanks() { // the ten rankings, worked out again only when something they go by changed
-    const t = tiers(), key = JSON.stringify([tryD.us, tryD.them, tryD.bans, tryD.who, sqData().k, advOpts, ddVersion, topsVer, (myHist || []).length, [...advFavs], !!champPos]);
+    const t = tiers(), key = JSON.stringify([tryD.us, tryD.them, tryD.bans, tryD.who, sqData().k, advOpts, ddVersion, numKey(), (myHist || []).length, [...advFavs], !!champPos]);
     if (tryMemo.key !== key || tryMemo.t !== t) {
       tryMemo = { key, t, r: {} };
       for (const s of ['us', 'them']) for (const r of Object.keys(POS)) { const d = tryNow(s, r); tryMemo.r[s + r] = { d, pool: advPool(r, d, '') }; }
@@ -400,14 +333,14 @@
     renderGame();
   }
   // ban ideas for the team you build: for each of their roles still empty, its their-side ranking (what beats your team
-  // there) weighed by how often high elo picks it there, each champion in its best role. Balanced
-  // adds the champions you lose to in your own games. Your team empty: the strongest and most picked.
+  // there) weighed by how often high elo picks it there, each champion in its best role, and
+  // the champions you lose to in your own games. Your team empty: the strongest and most picked.
   function tryBanIdeas(R) {
-    const t = tiers(), mine = Object.keys(tryD.us).length > 0, best = new Map(), nem = advOpts.mode === 'balanced' ? new Map(nemeses().map((n) => [n.c, n])) : new Map();
+    const t = tiers(), mine = Object.keys(tryD.us).length > 0, best = new Map(), nem = new Map(nemeses().map((n) => [n.c, n]));
     for (const r of Object.keys(POS)) if (!tryD.them[r]) for (const x of R['them' + r].pool) {
       if (x.off) continue;
       const sh = (((t && t.by[r] && t.by[r].get(x.id)) || [0])[0] | 0) / ((t && t.n) || 1);
-      const n = nem.get(x.id), v = (mine ? x.s : x.m) * Math.sqrt(sh / 0.1) + (n ? Math.min(6, n.l) : 0); // ponytail: picked 1 game in 10 counts as is, a lost game of yours against it 1 point (6 at most); tune with real drafts
+      const n = nem.get(x.id), v = (mine ? x.win : x.m) * Math.sqrt(sh / 0.1) + (n ? Math.min(6, n.l) : 0); // ponytail: picked 1 game in 10 counts as is, a lost game of yours against it 1 point (6 at most); tune with real drafts
       if (!best.has(x.id) || best.get(x.id).v < v) best.set(x.id, { id: x.id, r, x, sh, v, nem: n });
     }
     return [...best.values()].sort((a, b) => b.v - a.v);
@@ -424,43 +357,38 @@
   }
   const tryArt = (c, cls = 'tart') => { const i = Object.assign(new Image(), { className: cls, alt: '', decoding: 'async', src: splashOf(c, 0) }); i.addEventListener('error', () => { i.hidden = true; }); return i; };
   const oneIn = (f) => (f < 0.02 ? 'Rarely' : Math.round(1 / f) <= 1 ? 'Most games' : `1 in ${Math.round(1 / f)} games`);
-  // a ban idea in a big row: your lane (orange: it beats yours), your team (a mark on each), how often high elo picks and
-  // bans it, and in Balanced your own games against it. b.x is its score from their side, where your team is theirs.
+  // a ban idea in a big row: your lane (orange: yours falls behind it), how often it's picked and banned, and your own
+  // games against it. b.x is its entry from their side, where your team is theirs.
   function banRow(b) {
-    const t = tiers(), x = b.x, bot = !!DUO[b.r], why = elm('span', 'why'), btn = mkBtn('bigrow', [], () => tryBan(b.id));
+    const t = tiers(), x = b.x, why = elm('span', 'why'), btn = mkBtn('bigrow', [], () => tryBan(b.id));
     const g = (label, title, ...kids) => { const w = elm('span', 'wg', elm('small', '', label), ...kids); w.title = title; why.append(w); };
     btn.title = [`Ban ${champName(b.id)}`, ...x.why].join('\n');
     btn.append(elm('span', 'bigpic', champFace(b.id)), elm('span', 'bighead', elm('b', '', champName(b.id)), grade(b.v), elm('small', 'as', `as ${POS[b.r].toLowerCase()}`)), why);
-    const inLane = (r) => r === b.r || (bot && !!DUO[r]), mine = Object.keys(POS).filter((r) => tryD.us[r]), part = (c) => x.parts.find((p) => (p.k === 'lane' || p.k === 'foe') && p.c === c);
-    const lane = mine.filter(inLane), rest = mine.filter((r) => !inLane(r)), said = (r) => { const p = part(tryD.us[r]); return `${champName(b.id)} against ${champName(tryD.us[r])}: ${p ? `won ${p.w} of ${p.n}` : 'few high elo games'}`; };
-    if (lane.length) g('Your lane', lane.map(said).join('\n'), elm('span', 'wp', ...lane.map((r) => champFace(tryD.us[r])), laneBar(-lane.reduce((n, r) => n + ((part(tryD.us[r]) || {}).d || 0), 0))));
-    if (rest.length) g('Your team', rest.map(said).join('\n'), elm('span', 'wp', ...rest.map((r) => { const p = part(tryD.us[r]); return elm('span', 'fm', champFace(tryD.us[r]), elm('i', !p ? '' : p.d >= 1 ? 'down' : p.d <= -1 ? 'up' : '')); })));
+    if (x.foe) g('Your lane', `${champName(x.foe)} against ${champName(b.id)}: ${goldTxt(-x.gold)} gold at 10 minutes`, elm('span', 'wp', champFace(x.foe), laneBar(-x.gold)), goldAt(-x.gold));
     const n = ((t && t.by[b.r] && t.by[b.r].get(b.id)) || [0])[0] | 0;
-    g('Picked', `Picked as ${POS[b.r].toLowerCase()} in ${n} of ${(t && t.n) || 0} high elo games`, elm('small', 'wcap big2', oneIn(b.sh)));
-    if (t && t.bn >= 100) { const k = t.ban.get(b.id) || 0; g('Banned', `Banned in ${k} of ${t.bn} high elo games`, elm('small', 'wcap big2', oneIn(k / t.bn))); }
+    g('Picked', `Picked as ${POS[b.r].toLowerCase()} in ${n} of ${(t && t.n) || 0} games`, elm('small', 'wcap big2', oneIn(b.sh)));
+    if (t && t.bn >= 100) { const k = t.ban.get(b.id) || 0; g('Banned', `Banned in ${k} of ${t.bn} games`, elm('small', 'wcap big2', oneIn(k / t.bn))); }
     if (b.nem) g('You against it', 'Your own games against it', elm('span', 'blk sm', ...[...Array(Math.min(10, b.nem.n))].map((_, i) => elm('i', i < b.nem.n - b.nem.l ? 'w' : ''))), elm('small', 'wcap', `Lost ${b.nem.l} of ${b.nem.n}`));
     return btn;
   }
   // the middle for Your bans: the 3 best ideas in big rows, then every idea in the grid and every other champion A to Z
   function renderBanHelp(ideas) {
     const full = tryD.bans.length >= 5, q = advQ.trim().toLowerCase(), on = new Set([...Object.values(tryD.us), ...Object.values(tryD.them), ...tryD.bans]);
-    $('draft').hidden = $('dMu').hidden = $('dBotBox').hidden = $('dBotNote').hidden = true;
+    $('draft').hidden = $('dMu').hidden = $('dModes').hidden = true; // one list of bans, whichever way picks are ranked
     $('dPool').hidden = $('dTop').hidden = $('dSub').hidden = false;
     $('draft').dataset.key = $('dMu').dataset.key = ''; // the slot's helper draws again when a slot is picked
-    const key = JSON.stringify([tryD.bans, tryD.us, tryD.them, advOpts.mode, advQ, ddVersion, ideas.map((b) => [b.id, b.v.toFixed(1)])]);
+    const key = JSON.stringify([tryD.bans, tryD.us, tryD.them, advQ, ddVersion, ideas.map((b) => [b.id, b.v.toFixed(1)])]);
     if ($('dPool').dataset.bkey === key) return;
     $('dPool').dataset.bkey = key;
     $('dTopHead').textContent = 'Bans for your team';
     $('dSub').textContent = tryD.bans.length ? 'Next ban ideas' : 'Ban ideas';
     $('dTopRows').replaceChildren(...(full ? [elm('p', 'bempty', 'All 5 bans are in. Take one back with its x to try another.')]
       : ideas.length ? ideas.slice(0, 3).map(banRow) : [elm('p', 'hint', 'Nothing to go by yet: search for a champion below.')]));
-    for (const b of $('dModes').children) b.setAttribute('aria-selected', String(b.dataset.mode === advOpts.mode));
     const has = new Set(ideas.map((b) => b.id)), list = [...ideas.map((b) => [b.id, b]), ...[...new Set(Object.values(ddChamp).map((c) => +c.key))].filter((id) => !has.has(id) && champOf(id))
       .sort((x, y) => champName(x).localeCompare(champName(y))).map((id) => [id, null])].filter(([id]) => !q || champName(id).toLowerCase().includes(q));
-    const by = { matchups: 'how much each beats your team and how often it’s picked', balanced: 'win rate, how much each beats your team, how often it’s picked and your own games against it' }[advOpts.mode];
-    $('dNote').textContent = list.length ? `Ranked by ${by}. No score: few high elo games.` : 'No champion by that name.';
+    $('dNote').textContent = list.length ? 'Ranked by how much each beats your team, how often it’s picked and your own games against it. No score: few games.' : 'No champion by that name.';
     $('dGrid').replaceChildren(...list.map(([id, b]) => {
-      const e = mkBtn('dchamp', [Object.assign(new Image(), { src: champImg(id), alt: champName(id) }), ...(b ? [advBadge(b.v)] : [])], () => {});
+      const e = mkBtn('dchamp', [Object.assign(new Image(), { src: champImg(id), alt: champName(id) }), ...(b ? [advBadge(b.v, false)] : [])], () => {});
       e.dataset.c = id;
       if (b) e.dataset.s = advBand(b.v);
       e.setAttribute('aria-disabled', String(full || on.has(id)));
@@ -482,7 +410,7 @@
     const rows = (s) => Object.keys(POS).map((r) => {
       const c = tryD[s][r] | 0, pool = R[s + r].pool, x = pool.find((y) => y.id === c);
       const k = s === 'us' && tryD.who[r]; // a squad slot: its faces are that player's swaps (What's new 223)
-      return { s, r, c, k, g: k && sqS.has(r) ? sqS.get(r) : x ? x.s : null, faces: k ? sqSwaps(sqBoardPicks(), k, sqBoardGone(), advOpts.mode, sqBoardFoes()).slice(0, 3).map((o) => [o.c, o.t, [sqOn({ ...o, k })]])
+      return { s, r, c, k, g: k && sqS.has(r) ? sqS.get(r) : x ? x.s : null, faces: k ? sqSwaps(sqBoardPicks(), k, sqBoardGone(), sqBoardFoes()).slice(0, 3).map((o) => [o.c, o.t, [sqOn({ ...o, k })]])
         : pool.filter((y) => !y.off && y.id !== c).slice(0, 3).map((y) => [y.id, y.s, y.why]) };
     }), us = rows('us'), them = rows('them'), key = JSON.stringify([at, ar, ddVersion, us, them, tryD.bans, tryD.why, ideas.slice(0, 3).map((b) => [b.id, b.v.toFixed(1)])]);
     if ($('tdBox').dataset.key !== key) {
@@ -532,27 +460,28 @@
   }
   $('tdClear').addEventListener('click', () => { tryD.us = {}; tryD.them = {}; tryD.bans = []; tryD.who = {}; tryD.why = {}; tryD.sq = true; renderGame(); });
   // the matchup on the board (What's new 202, the Matchup explorer before it): the picked slot's champion (A) against
-  // the other team's in that role (B), from the high elo games our server counts: the record, gold at 10 and how hard,
-  // the lane bar (x: A in the picked slot's ranking), the runes and first items most of those games had, and the tips
-  function renderMu(A, B, role, x) {
+  // the other team's in that role (B): the record, gold at 10 and how hard, the lane bar, the runes and first items most
+  // of the kept games had, and the tips
+  function renderMu(A, B, role) {
     const el = $('dMu');
     el.hidden = !A || !B;
     if (el.hidden) return void (el.dataset.key = '');
     itemsSoon();
     runesSoon();
-    const top = topNow(A, role, renderGame), vs = ((top && top.all) || []).filter((g) => g.o === B), n = vs.length + (((top && top.yvs && top.yvs[B]) || [])[0] | 0), tips = top && n >= 5 ? tipsFor(A, B, role) : null;
-    const lane = x && x.parts.find((p) => p.k === 'lane'), vp = top && vsPages(top, runeCountNow(A, renderGame), role, B), pg = vp && vp.pages[0] ? { perks: vp.pages[0].p, k: vp.pages[0].k, n: vp.n } : null, buys = vs.map((g) => (Array.isArray(g.b) ? g.b.filter((y) => Array.isArray(y) && y.length === 2 && y.every(Number.isInteger)) : [])).filter((y) => y.length);
-    const bu = ddItems && buys.length >= 5 ? buildFrom(buys) : null, key = JSON.stringify([A, B, role, !!top, n, tips && tips.lines, lane && lane.d, pg, bu && bu.core, runeTrees.length, ddVersion]);
+    const top = topMineNow(A, role, renderGame), vs = ((top && top.all) || []).filter((g) => g.o === B), gold = tens(leadOf(numS(), role, A, B)), tips = laneVs(numS(), role, A, B) ? tipsFor(A, B, role) : null;
+    const vp = top && vsPages(top, runeCountNow(A, renderGame), role, B), pg = vp && vp.pages[0] ? { perks: vp.pages[0].p, k: vp.pages[0].k, n: vp.n } : null, buys = vs.map((g) => (Array.isArray(g.b) ? g.b.filter((y) => Array.isArray(y) && y.length === 2 && y.every(Number.isInteger)) : [])).filter((y) => y.length);
+    const bu = ddItems && buys.length >= 5 ? buildFrom(buys) : null, key = JSON.stringify([A, B, role, gold, tips && tips.lines, pg, bu && bu.core, runeTrees.length, ddVersion]);
     if (el.dataset.key === key) return;
     el.dataset.key = key;
-    const rec = tips && tips.lines.find((l) => l.startsWith('High elo: ')), a = champName(A), b = champName(B), bar = lane ? laneBar(lane.d) : null;
-    if (bar) { bar.classList.add('wide'); bar.title = `Lane: won ${lane.w} of ${lane.n}`; }
+    const rec = tips && tips.vs && tips.vs.line, a = champName(A), b = champName(B), bar = laneBar(gold);
+    bar.classList.add('wide');
+    bar.title = `${goldTxt(gold)} gold at 10 minutes`;
     const why = elm('span', 'why');
     if (pg) why.append(elm('span', 'wg', elm('small', '', 'Runes'), elm('span', 'wp', ...[[pg.perks[2], 'rk'], [pg.perks[1], '']].filter(([id]) => runeIcon(id)).map(([id, c]) => Object.assign(new Image(), { src: runeIcon(id), alt: runeName(id), title: runeName(id), className: c }))), elm('small', 'wcap', `in ${pg.k} of ${pg.n}`)));
     if (bu && bu.core.length) why.append(elm('span', 'wg', elm('small', '', 'First items, in order'), elm('span', 'wp', ...bu.core.slice(0, 3).map((id) => Object.assign(new Image(), { src: itemPic(id), alt: itemName(id), title: itemName(id), className: 'it' })))));
     el.replaceChildren(elm('div', 'vscard', tryArt(A, ''), tryArt(B, ''), Object.assign(elm('span', 'vsdot', 'vs'), { ariaHidden: 'true' }), elm('span', 'vsname l', a), elm('span', 'vsname r', b)), // What's new 210: both laners on their splash
       elm('div', 'muhead', elm('span', 'mutext', elm('b', '', `${a} against ${b}`),
-      elm('small', '', !top ? 'Loading…' : n < 5 ? `Not enough Challenger and Grandmaster games of ${a} against ${b} yet: our server adds some every few minutes.` : rec || '')), ...(bar ? [bar] : [])),
+      elm('small', '', rec || `Few games of ${a} against ${b} yet.`)), bar),
     ...(why.children.length ? [why] : []), ...(tips ? [elm('div', 'tipsbox', elm('ul', '', ...tips.lines.filter((l) => l !== rec).map((l) => elm('li', '', l))))] : []));
   }
   $('dRoles').addEventListener('click', (e) => { const b = e.target.closest('[data-role]'); if (b) { advRole = b.dataset.role; renderGame(); } });
@@ -586,7 +515,7 @@
       : !now.length ? '' : now.some((a) => cs.myTeam.some((p) => p.cellId === a.actorCellId)) ? 'Your team is picking' : 'Their team is picking';
   }
   // A rune page and summoner spells for your champion and position in a page of this app's own ("LPC ..."), with
-  // Flash on the key you want: the most popular page in high elo (our server's count, on Summoner's Rift), else Riot's
+  // Flash on the key you want: the most popular page in high elo (League's numbers, on Summoner's Rift), else Riot's
   // recommended page as the League client offers it; or your own usual page from your games (Pregame settings). Your
   // own page keeps the other page's stat shards, which match history leaves out. Spells: high elo's, else Riot's.
   // runesWhy: what it couldn't do (no room for a page, your own picks kept), under the Runes tab's Save.

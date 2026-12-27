@@ -17,6 +17,7 @@
 // Discord status. And who has Premade: the hello Ana's page sends our server, and its list for whoever runs Premade,
 // on who.html and in Settings.
 require('./site/join');
+const { numbers } = require('./fake-numbers');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -173,6 +174,7 @@ async function player(browser, name, screen, { setup = true, client = false, den
     r.fulfill({ body: Buffer.from(pic, 'base64'), contentType: 'image/png', headers: cors });
   });
   if (process.env.PEER) await ctx.route(/\/riot\//, (r) => r.fulfill({ status: 404, headers: cors })); // no Riot data, as with a local PeerServer
+  await ctx.route(`http://${PEER}/`, (r) => r.fulfill({ status: 404, headers: cors })); // and no lookups: a local PeerServer answers here, but isn't our server
   ctx.hellos = []; // what the page tells our server about this device (/hello, who has Premade)
   await ctx.route('**/hello', (r) => { ctx.hellos.push(JSON.parse(r.request().postData())); r.fulfill({ status: 204, headers: cors }); });
   await ctx.route(/\/rooms(\?|$)/, (r) => { // as our server: open rooms, plus hidden ones shared with one of the asker's Riot IDs (me)
@@ -998,7 +1000,7 @@ const contrast = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a),
     // the mock draft: blue and red are the balanced teams; whoever's turn it is chooses, the host's clock does the rest
     // and our server's high elo games, four champions or more in each role, for the pick helper (What's new 190)
     const hsum = { p: '15.20', c: Object.fromEntries(Object.values(CHAMPS).filter((c) => c.key !== '900').map((c) => [c.key, { [Object.keys(POS)[c.key % 5]]: [30, 13 + (c.key % 5)] }])), old: null, today: 1, total: 100, at: 0 };
-    for (const p of trio) await p.context().route('**/riot/summary*', (r) => r.fulfill({ json: hsum, headers: { 'access-control-allow-origin': '*' } }));
+    for (const p of trio) await numbers(p.context(), () => ({ hi: hsum }));
     await ana.click('#draftBtn');
     for (const p of trio) await waitFor(p, () => lpc.dv() && document.querySelectorAll('#draftGrid button').length === 22, null, 'the draft with every champion');
     const dv0 = await ana.evaluate(() => lpc.dv()), blue = bySlot[dv0.blue[0]], red = bySlot[dv0.red[0]];
@@ -1048,12 +1050,13 @@ const contrast = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a),
     console.log('MVP vote: Cat won with 2 votes and wears the crown');
 
     // light theme and a help tip
-    await ana.context().route('**/riot/summary*', (r) => r.fulfill({ json: { p: '15.20', c: {}, old: null, today: 12, total: 3456, at: 0, from: Date.UTC(2025, 9, 20) / 1000 }, headers: { 'access-control-allow-origin': '*' } })); // and the Riot games it counted
+    await numbers(ana.context(), () => ({ hi: { p: '15.20', c: {}, total: 3456, by: { kr: 3000, euw1: 456 }, done: 0 } })); // and the ranked games counted
+    await ana.evaluate(() => lpc.numsAgain());
     await openSet(ana, 'app'); // Our server, at the foot of Settings, App
     await ana.waitForSelector('#serverBox', { state: 'visible' });
     assert.strictEqual(await ana.textContent('#serverToday'), 'Today: 3 players in 2 rooms. Busiest day of the last two weeks: 7 players.');
     await ana.waitForSelector('#serverRiot', { state: 'visible' });
-    assert.strictEqual(await ana.textContent('#serverRiot'), 'High elo games counted from Riot: 3,456, 12 games today, patch 25.20, going back to October 20, 2025. Matchups use all of them, and runes, builds and skill orders the recent ones (older ones are out of date).');
+    assert.strictEqual(await ana.textContent('#serverRiot'), 'Ranked games counted from Riot, on GitHub: 3,456 (KR 3,000, EUW 456) from Master up, patch 25.20.');
     assert.deepStrictEqual(await ana.$$eval('#serverChart g', (g) => [g.length, g.filter((x) => x.querySelector('.bar')).length, g[11].querySelector('title').textContent.endsWith(': 7 players in 3 rooms')]), [14, 2, true], 'a bar for each day with players');
     // who has Premade (who.html), for whoever runs it: a wrong key, then the owner's, kept in the browser; names as text
     const whoAsked = [], now = Math.round(Date.now() / 1000);

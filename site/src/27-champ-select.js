@@ -207,7 +207,7 @@
     if (!profView.hidden) renderProfile();
   }
   // Best picks for you, like a draft helper: the champions you may pick for your role, each scored on its high elo
-  // record there (our server's count, from last patch's win rate on: strong), its high elo record against their
+  // record there (from last patch's win rate on: strong), its high elo record against their
   // champion in your lane, your own games and mastery on it (one new to you counts against it), and what your team
   // lacks so far: magic or physical damage, a tank. Only champions with one of those going for them; the best 8, with why.
   function suggestions() {
@@ -216,7 +216,7 @@
     for (const c of csBans().flat()) taken.add(c);
     const st = new Map();
     for (const g of myHist || []) { const s = st.get(g.champ) || { n: 0, w: 0, here: 0 }; s.n++; s.w += g.win; s.here += !!pos && g.lane === pos; st.set(g.champ, s); }
-    const foe = laneFoe(pos), fv = foe ? topNow(foe, pos, renderGame) : null; // their pick's high elo games in your lane, with who it met
+    const foe = laneFoe(pos), fv = foe ? topMineNow(foe, pos, renderGame) : null; // their pick's high elo games in your lane, with who it met
     const vs = new Map(((fv && fv.vs) || []).map((v) => [v.c, v])), roles = (pos && (tiers() || { by: {} }).by[pos]) || new Map(), need = teamNeeds();
     const out = [];
     for (const id of new Set([...st.keys(), ...myMastery.map((m) => m.championId), ...roles.keys(), ...vs.keys()])) {
@@ -225,7 +225,7 @@
       if (pos && !(s && s.here >= 2) && n < 5 && champPos && champPos[id] && !(champPos[id].recommendedPositions || []).includes(pos)) continue; // not one for this role
       const why = [];
       let score = 0;
-      if (n >= 10) { score += 100 * (advBase(id, pos) - 0.5); why.push(`High elo: ${pct(w / n)} of ${n} games`); }
+      if (n >= 10) { score += 100 * (advBase(id, pos) - 0.5); why.push(`${eloIn(eloNow(), true)}: ${pct(w / n)} of ${n} games`); }
       if (v && v.n >= 3) { score += 100 * (adj(v.n - v.w, v.n, K_LANE) - 0.5); why.push(`Beat ${champName(foe)} in ${v.n - v.w} of ${v.n}`); }
       if (s) { score += Math.min(6, 1 + s.n / 2) + (s.n >= 5 ? 10 * (s.w / s.n - 0.5) : 0); why.push(`You: ${s.n} game${s.n === 1 ? '' : 's'}, ${pct(s.w / s.n)} won`); }
       else if (m && m.championLevel >= 4) { score += m.championPoints >= 20000 ? 2 : 1; why.push(`Mastery ${m.championLevel}`); }

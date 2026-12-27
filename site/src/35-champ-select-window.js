@@ -52,19 +52,9 @@
       && [p[6], p[7]].every((k) => runeIdx[k] && runeIdx[k].tree === sec.id && runeIdx[k].row > 0) && rowOf(p[6]) !== rowOf(p[7]) && p.slice(8).every((k) => k > 0);
   }
   function csEdit(change) { change(csEd.p); csEd.dirty = true; renderGame(); }
-  // the rune count from our server (/riot/runes, What's new 213): r[role][their champion]["keystone-second tree"] =
-  // [games, wins], both patches, from more games than /riot/champ keeps. Asked once per champion, again after 10 minutes.
-  const rcounts = new Map();
-  function runeCountNow(c, redraw) {
-    riotCheck();
-    const t = rcounts.get(c);
-    if (riotOn && c > 0 && (!t || performance.now() - t.at >= 600000)) {
-      const n = { at: performance.now(), d: t ? t.d : null };
-      rcounts.set(c, n);
-      fetch(`${serverUrl}/riot/runes?c=${c}`).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.r && typeof j.r === 'object') { n.d = j.r; redraw(); } }).catch(() => {});
-    }
-    return (rcounts.get(c) || {}).d || null;
-  }
+  // the rune count (runes/<champion>.json, What's new 213): r[role][their champion]["keystone-second tree"] = [games,
+  // wins], both patches, from every ranked game counted, more than the champion's kept ones
+  const runeCountNow = (c, redraw) => ((c > 0 && numFile(`runes/${c}.json`, redraw)) || {}).r || null;
   // a page wins more than the most taken one: its win rate 3 standard errors or more above, 30 games or more each (as
   // trendOf). a, b: [games, wins]
   function winsMore(a, b) {
@@ -72,7 +62,7 @@
     const p = (a[1] + b[1]) / (a[0] + b[0]), d = a[1] / a[0] - b[1] / b[0];
     return d > 0 && d >= 3 * Math.sqrt(p * (1 - p) * (1 / a[0] + 1 / b[0]));
   }
-  // the pages taken on a champion (its /riot/champ games, top) against a lane opponent: the rune count's keystones and
+  // the pages taken on a champion (its kept games, top) against a lane opponent: the rune count's keystones and
   // second trees (cnt), or the kept games' while they have more, up to 3, most taken first (k of n games, w won), each as the most popular
   // full page with them against that champion (3 games or more), else in all its games; and the spells half or more of
   // those games took (5 or more). No pages under 5 games. from: 'count' or 'kept'.
@@ -150,16 +140,16 @@
     const theirs = (cs.theirTeam || []).map((p) => (p && p.championId) || 0).filter((c) => c > 0), foe = theirs.includes(ruFoe) ? ruFoe : laneFoe(pos);
     let vs = null;
     if (champ && foe && map === 11 && runeTrees.length) {
-      const v = vsPages(top, runeCountNow(champ, renderGame), pos, foe), name = champName(foe), elo = v.from === 'count' ? 'high elo' : eloIn(top && top.elo);
+      const v = vsPages(top, runeCountNow(champ, renderGame), pos, foe), name = champName(foe), elo = v.from === 'count' ? 'ranked' : eloIn(top && top.elo);
       vs = { foe, theirs, name, note: `Most taken first, from ${v.n} ${elo} games against ${name}`,
-        tip: v.from === 'count' ? 'Ranked Solo/Duo games our server counted from high elo ladders, this patch and the one before.' : `The ${eloOf(top && top.elo)} games of ${champName(champ)} our server keeps.`,
+        tip: v.from === 'count' ? 'Ranked Solo/Duo games from Emerald up, this patch and the one before.' : `The last ${eloOf(top && top.elo)} games of ${champName(champ)}.`,
         rows: v.pages.map((x) => ({ title: runeName(x.p[2]) || 'A page', sub: `+ ${runeName(x.p[1])}`, p: x.p, spells: v.spells, stat: `${x.k} of ${v.n} games`, k: x.k, n: v.n, w: x.w, tag: x.more, on: same(x.p), use: () => putLpc(x.p, v.spells) })),
         empty: v.pages.length ? null : [`Not enough games against ${name} yet`, `${v.n ? `${v.n} ${elo} games so far.` : `No ${elo} games so far.`} Pages show here from 5.`] };
     }
     // for your champion: high elo's most taken, your usual (with high elo's or Riot's shards, as setRunes) and Riot's
     const pop = topOk(top) && top.runes && top.runes.n >= 5 ? top.runes : null, own = champ && map === 11 ? myRunesOf(champ, pos) : null, riot = champ ? csx.recs[0] : null;
     const mine = own && [...own.perks, ...(pop ? pop.perks.slice(8) : riot ? riot.p.slice(8) : [5008, 5008, 5011])];
-    const fr = [pop && { title: `Most taken in ${eloIn(top.elo)}`, p: pop.perks, spells: top.spells, stat: `${pop.n} of ${top.n} games`, k: pop.n, n: top.n, w: pop.w },
+    const fr = [pop && { title: `Most taken in ${eloIn(top.elo)}`, p: pop.perks, spells: top.spells, stat: `${pop.n} of ${top.kept} games`, k: pop.n, n: top.kept, w: pop.w },
       mine && { title: 'Your usual', p: mine, stat: 'From your games' }, riot && { title: 'Riot’s pick', p: riot.p }].filter(Boolean)
       .map((r) => ({ ...r, sub: ruName(r.p), on: same(r.p), use: () => putLpc(r.p, r.spells) }));
     // your pages: League's you can change, newest first, without Premade's own
@@ -370,18 +360,18 @@
       !has((c) => CC.has(c.id)) && 'crowd control', !has((c) => ENGAGE.has(c.id)) && 'engage'].filter(Boolean);
   }
   const andList = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`);
-  let advWord = ''; // ahead, even or behind, from renderAdv once both teams are in
+  let advWord = '', advWhen = ''; // ahead, even or behind, and who wins early, from renderAdv once both teams are in
   function renderVerdict() {
     const us = (cs.myTeam || []).map((p) => p.championId | 0).filter((c) => c > 0), them = (cs.theirTeam || []).map((p) => (p && p.championId) | 0).filter((c) => c > 0);
     const done = us.length >= (cs.myTeam || []).length && them.length >= Math.max(1, (cs.theirTeam || []).length), el = $('csVerdict');
     el.hidden = !done;
     if (!done) return;
-    const a = lacksOf(us), b = lacksOf(them), dg = dodgeOrStay(), key = JSON.stringify([advWord, a, b, dg]);
+    const a = lacksOf(us), b = lacksOf(them), dg = dodgeOrStay(), key = JSON.stringify([advWord, advWhen, a, b, dg]);
     if (el.dataset.key === key) return;
     el.dataset.key = key;
     el.dataset.v = advWord;
     const part = (head, l) => { const s = document.createElement('span'); s.append(head, ...(l.length ? [' lacks ', Object.assign(document.createElement('b'), { textContent: andList(l) })] : [' has a frontline, magic damage, crowd control and engage'])); return s; };
-    el.replaceChildren(...(advWord ? [Object.assign(document.createElement('span'), { className: 'vword', textContent: `Draft: ${{ ahead: 'you’re ahead', even: 'even', behind: 'you’re behind' }[advWord]}` })] : []), part('Your team', a), part('Their team', b),
+    el.replaceChildren(...(advWord ? [Object.assign(document.createElement('span'), { className: 'vword', textContent: `Draft: ${{ ahead: 'you’re ahead', even: 'even', behind: 'you’re behind' }[advWord]}` })] : []), ...(advWhen ? [Object.assign(document.createElement('b'), { textContent: advWhen })] : []), part('Your team', a), part('Their team', b),
       ...(dg ? [Object.assign(document.createElement('span'), { className: 'dodge' })] : []));
     if (dg) el.lastChild.append(Object.assign(document.createElement('b'), { textContent: 'Dodge or stay?' }), ' ' + dg);
   }

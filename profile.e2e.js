@@ -5,6 +5,7 @@
 // Needs the npm packages peer@1.0.2, peerjs@1.5.4 and playwright; run with NODE_PATH listing their node_modules:
 //   NODE_PATH=/path/to/node_modules:$(npm root -g) node profile.e2e.js
 require('./site/join');
+const { numbers } = require('./fake-numbers');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -146,11 +147,10 @@ const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: path.j
       if (u.endsWith('.json')) return r.fulfill({ status: 404, body: '', headers: cors });
       r.fulfill({ body: PNG, contentType: 'image/png', headers: cors });
     });
-    await ctx.route(/127\.0\.0\.1:9002\/(riot|stats)/, (r) => { // our server: high elo counts, and nothing from Riot itself
+    await numbers(ctx, () => ({ hi: { p: '15.20', c: SUM, total: 100 } }));
+    await ctx.route(/127\.0\.0\.1:9002\/(riot|stats)/, (r) => { // our server: nothing from Riot itself
       const u = new URL(r.request().url());
-      if (u.pathname === '/riot/summary') return r.fulfill({ json: { p: '15.20', c: SUM, old: null, today: 1, total: 100, at: 0 }, headers: cors });
       if (u.pathname === '/riot/past') return r.fulfill({ json: { s: {} }, headers: cors });
-      if (u.pathname === '/riot/champ') return r.fulfill({ json: { patch: '15.20', role: u.searchParams.get('r'), roles: {}, games: [] }, headers: cors });
       r.fulfill({ status: 404, json: { status: { status_code: 404 } }, headers: cors });
     });
     await ctx.addInitScript(([lp, duo]) => {

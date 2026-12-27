@@ -161,7 +161,7 @@
     games: () => games,
     inGame: () => (game ? [...game.players.keys()] : null), // who the game being played has seen in voice
     toasts: () => toasts.map((t) => t.text),
-    winsMore, tierOf, runeCountsAgain: () => rcounts.clear(),
+    winsMore, tierOf, numsAgain: () => { numNext = 0; numFiles.clear(); return numCheck(); },
     lcu: () => ({ phase: lcu, cs: !!cs, rc, curGame, runesNote, live: livePlayers.length, scouted: [...scoutData.keys()], me0, hist: myHist && myHist.length, remote: !!remote, phones: remoteConns.size, seen: [...remoteConns].filter((c) => c.seen).length }),
     profile: () => shownPro(), riotOn: () => riotOn,
     timers, teamGold, gameLine, remoteState, cutClip, makeReport, reports: () => reports, lpLog: () => lpLog,

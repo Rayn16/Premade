@@ -101,10 +101,10 @@
     if (reports[r.id] === r) store.set('lpc-reports', JSON.stringify(reports));
     return r.players.some((p) => p.x);
   }
-  // how a game ranks among high elo games on that champion in that role (our server keeps each game's length, gold,
+  // how a game ranks among high elo games on that champion in that role (each kept game has its length, gold,
   // vision and damage since it was updated): where its KDA, kill participation, and damage, gold, CS and vision a minute
   // fall among them, averaged, from 0 to 100 (50: their middle). x: [kills, deaths, assists, CS]; m: [seconds, gold,
-  // vision, damage, the team's kills, the team's damage], as our server keeps them. Null without 20 such games.
+  // vision, damage, the team's kills, the team's damage]. Null without 20 such games.
   const hiOk = (g) => Array.isArray(g.x) && g.x.length === 4 && Array.isArray(g.m) && g.m.length === 6 && g.m[0] > 0;
   const HI = [(x) => (x[0] + x[2]) / Math.max(1, x[1]), (x, m) => Math.min(1, (x[0] + x[2]) / Math.max(1, m[4])), (x, m) => (60 * m[3]) / m[0], (x, m) => (60 * m[1]) / m[0], (x, m) => (60 * x[3]) / m[0], (x, m) => (60 * m[2]) / m[0]];
   const hiShape = (r, p) => { const team = r.players.filter((q) => q.team === p.team); return [[p.k, p.d, p.a, p.cs], [r.len, p.gold, p.vision, p.dmg, team.reduce((n, q) => n + q.k, 0), team.reduce((n, q) => n + q.dmg, 0)]]; };
@@ -118,7 +118,7 @@
     ['dmg', 'Damage a minute', (g) => HI[2](g.x, g.m), 0, int0], ['dmg', 'Share of team damage', (g) => g.m[3] / Math.max(1, g.m[5]), 0, pct],
     ['farm', 'CS a minute', (g) => HI[4](g.x, g.m), 0, one1], ['farm', 'Gold a minute', (g) => HI[3](g.x, g.m), 0, int0], ['vis', 'Vision score a minute', (g) => HI[5](g.x, g.m), 0, (v) => v.toFixed(2)],
     ['lane', 'CS at 10', (g) => (g.l ? g.l[0] : NaN), 0, (v) => sgn(v)], ['lane', 'Gold at 10', (g) => (g.l ? g.l[1] : NaN), 0, (v) => sgn(v)], ['lane', 'XP at 10', (g) => (g.l ? g.l[2] : NaN), 0, (v) => sgn(v)]];
-  const benchGame = (g) => ({ x: g.x, m: g.m, l: Array.isArray(g.l) ? [g.l[0], Number.isFinite(g.g) ? g.g : NaN, g.l[1]] : null }); // our server keeps CS and XP at 10 in l, gold in g
+  const benchGame = (g) => ({ x: g.x, m: g.m, l: Array.isArray(g.l) ? [g.l[0], Number.isFinite(g.g) ? g.g : NaN, g.l[1]] : null }); // the files keep CS and XP at 10 in l, gold in g
   const gameOf = (box, r, i) => { const [x, m] = hiShape(r, r.players[i]); return { x, m, l: box.l10 ? box.l10[i] : null }; };
   const quant = (s, q) => s[Math.round(q * (s.length - 1))];
   function measure(g, games) { // [{ area, what, v, beat (0 to 100), lo, mid, hi (their middle half and middle), a0, a1 (a bar's ends), less, fmt }]
@@ -136,16 +136,15 @@
     return has.length ? { areas, all: Math.round(avgOf(has)) } : null;
   }
   // the games a player's game is measured against: in other modes the other players of this game; on the Rift high elo
-  // games on their champion in their role (benchOf, once our server answers: undefined till then)
+  // games on their champion in their role (benchOf: undefined till they're in)
   function benchFor(box, r, i) {
     if (r.mode !== 'CLASSIC') return { gs: r.players.map((q, j) => j !== i && gameOf(box, r, j)).filter(Boolean), what: `the other ${r.players.length - 1} players in this game` };
     return box.bench ? box.bench[i] : undefined;
   }
-  // high elo games of a champion in a role, or in its most played role when that has under 20 (our server answers the
-  // most played role when none is asked for); { gs: [] } under 20 either way, null without a role
+  // high elo games of a champion in a role, or in its most played role when that has under 20; { gs: [] } under 20 either way, null without a role
   async function benchOf(p) {
     if (!POS[p.l]) return null;
-    const ask = (role) => Promise.race([riotCheck().then(() => topGet(p.champ, role)), sleep(5000).then(() => null)]); // if our server answers within 5 s
+    const ask = (role) => Promise.race([topGet(p.champ, role), sleep(5000).then(() => null)]); // if the numbers are in within 5 s
     const name = champName(p.champ), t = await ask(p.l), main = t && Object.entries(t.roles).sort((a, b) => b[1][0] - a[1][0])[0];
     for (const x of [t, main && main[0] !== p.l ? await ask('') : null]) {
       const gs = x ? x.all.filter(hiOk).map(benchGame) : [];
@@ -628,7 +627,7 @@
 
   // ---- after a game: how you played, on the Game page once it's over and in each of your reports. Your numbers against
   // your usual on that champion (your last 100 games, or your games in that role when you've played it under 3 times),
-  // high elo players on it in that role (our server's games) and your lane opponent, and what stood out; your gold and
+  // high elo players on it in that role and your lane opponent, and what stood out; your gold and
   // CS against them minute by minute; where you got kills and died; and the objectives each team took. From Riot's
   // match history and the game's timeline, so only after a game: Riot bars advice during one.
   const tlEvents = (tl, type) => ((tl && tl.frames) || []).flatMap((f) => (f.events || []).filter((e) => e.type === type));
@@ -648,17 +647,17 @@
     if (Math.abs(x - y) < 0.07) return 'the middle lane';
     return ours ? 'your jungle' : 'their jungle';
   }
-  async function highOf(c, role) { // high elo games of a champion in a role, if our server answers within 5 s
-    const t = await Promise.race([riotCheck().then(() => topGet(c, role)), sleep(5000).then(() => null)]);
+  async function highOf(c, role) { // high elo games of a champion in a role, if the numbers are in within 5 s
+    const t = await Promise.race([topGet(c, role), sleep(5000).then(() => null)]);
     return topOk(t) && t.role === role ? t : null;
   }
   // high elo's matchup against your lane opponent (for Laning) and their first finished item's time (for Builds)
   async function hiBits(r) {
     const m = r.players[r.me], foe = repFoe(r, m), top = m && r.mode === 'CLASSIC' && POS[m.l] ? await highOf(m.champ, m.l) : null;
     if (!top) return null;
-    const vf = foe ? top.vs.find((v) => v.c === foe.champ && v.n >= 10) : null;
+    const vf = foe ? top.vs.find((v) => v.c === foe.champ && Math.abs(v.gold) >= LEAD) : null;
     return { hi1: midOf(top.buys.map(firstDone).filter(Boolean).map(([t]) => t)),
-      matchup: vf && Math.abs(vf.w / vf.n - 0.5) > 0.04 ? `High elo ${champName(m.champ)} players won ${pct(vf.w / vf.n)} of ${vf.n} games against ${champName(foe.champ)}: a ${vf.w < vf.n / 2 ? 'hard' : 'good'} matchup.` : null };
+      matchup: vf ? `High elo ${champName(m.champ)} players are ${goldTxt(tens(vf.gold))} gold at 10 minutes against ${champName(foe.champ)}: a ${vf.gold < 0 ? 'hard' : 'good'} matchup.` : null };
   }
   // the Game page once a game is over: your last game's report with how you played, until the next game loads
   function renderPost(live) {
