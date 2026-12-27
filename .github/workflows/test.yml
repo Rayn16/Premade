@@ -30,12 +30,13 @@ jobs:
           - { name: 'convert and tft run 2', files: client/convert.test.js tft.e2e.js }
           - { name: 'aionrec, lastcard and board', files: aionrec.e2e.js lastcard.e2e.js board.e2e.js }
           - { name: 'aionrec, lastcard and board run 2', files: aionrec.e2e.js lastcard.e2e.js board.e2e.js }
+          - { name: 'aionrec, lastcard and board run 3', files: aionrec.e2e.js lastcard.e2e.js board.e2e.js }
+          - { name: 'aionrec, lastcard and board run 4', files: aionrec.e2e.js lastcard.e2e.js board.e2e.js }
           - { name: the rest, files: '' }
           - { name: 'the rest run 2', files: '' }
           - { name: 'the rest run 3', files: '' }
           - { name: 'the rest run 4', files: '' }
           - { name: 'the rest run 5', files: '' }
-          - { name: 'the rest run 6', files: '' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -44,6 +45,8 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg xvfb
+      # 11 files open the page without ?peer, which asks our real server, on its free day's limits: here it's off
+      - run: echo '127.0.0.1 league-proxchat.league-proxchat-server.workers.dev' | sudo tee -a /etc/hosts
       - name: Tests
         env:
           NODE_PATH: ${{ github.workspace }}/node_modules
