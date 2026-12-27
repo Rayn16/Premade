@@ -102,7 +102,6 @@
     pr.on('connection', (c) => {
       if (hs !== h || c.peer !== `lolprox-h${code}-1` || h.conn) return void c.close(); // one friend a code
       h.conn = c;
-      c.on('open', () => hSend(c, { t: 'hi', name: myName || 'Your friend' }));
       c.on('data', (m) => { if (hs === h && m && typeof m === 'object') hostMsg(h, m); });
       c.on('close', () => { if (hs === h) hostStop(); });
       renderRemoteHelp();
@@ -124,7 +123,7 @@
   }
   async function hostMsg(h, m) {
     const say = (x) => hSend(h.conn, x);
-    if (m.t === 'hi' && typeof m.name === 'string') { h.name = m.name.replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, 24) || 'A friend'; return renderRemoteHelp(); }
+    if (m.t === 'hi' && typeof m.name === 'string') { h.name = m.name.replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, 24) || 'A friend'; say({ t: 'hi', name: myName || 'Your friend' }); return renderRemoteHelp(); } // your name in answer: sent as the connection opened, it got lost now and then
     if (m.t === 'in') { if (h.on) ctlInput(m); return; } // their mouse and keys, once you let them
     if (m.t !== 'ctl') return;
     if (m.on !== true) return hostStop(); // they took it back or stopped
