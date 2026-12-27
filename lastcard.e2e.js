@@ -215,7 +215,7 @@ const clickTurn = (page) => page.evaluate(() => {
     await cat.context().close();
     delete pages.Cat;
     if (!(await ana.evaluate(() => lpc.lc().over))) {
-      for (let i = 0; i < 6 && (await ana.evaluate(() => lpc.lc().players[lpc.lc().turn].name)) !== 'Cat'; i++) {
+      for (let i = 0; i < 60 && (await ana.evaluate(() => lpc.lc().players[lpc.lc().turn].name)) !== 'Cat'; i++) { // 60: a Freeze, a drawn card or a catch can keep it with Ana and Ben for more than 6 clicks
         if (await ana.evaluate(() => lpc.lc().over)) break;
         const p = await turnPage(), n = await acts(p);
         await clickTurn(p);
