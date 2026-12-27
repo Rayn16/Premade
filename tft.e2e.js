@@ -413,6 +413,7 @@ const traitRows = (page) => page.$$eval('#tftTraits .tfttrait', (l) => l.map((b)
     await wait(pc, () => window.shares === 1, null, 'the screen shared in the TFT game');
     await pc.evaluate(drawPick, ['Rich Get Richer', 'Cluster', 'Gold Destiny']);
     await wait(pc, () => (lpc.augCards() || { names: [] }).names.every(Boolean) && window.lastOverlay.cards, null, 'the three cards read', 60000);
+    await wait(pc, () => window.lastOverlay.cards && window.lastOverlay.cards[0].t.startsWith('Tier'), null, 'our server’s ratings in, a moment after the cards'); // until then, how you placed
     assert.deepStrictEqual(await pc.evaluate(() => lpc.augCards().names), ['Rich Get Richer', 'Cluster', 'Gold Destiny'], 'Cluster, not Cluster+, and the gold Gold Destiny');
     assert.deepStrictEqual(await pc.evaluate(() => window.lastOverlay.cards), [{ x: 0.2859, y: 0.73, t: 'Tier S · 3.33 average place · 30 games', k: 'good' },
       { x: 0.5, y: 0.73, t: 'Your average: 3.5 in 2 games', k: 'good' }, { x: 0.7133, y: 0.73, t: 'Not in your last 4 games', k: '' }], 'its tier from Premade players’ games, else how you placed with it, at the foot of its card');

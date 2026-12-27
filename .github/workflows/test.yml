@@ -34,6 +34,8 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg xvfb
+      # 11 files open the page without ?peer, which asks our real server, on its free day's limits: here it's off
+      - run: echo '127.0.0.1 league-proxchat.league-proxchat-server.workers.dev' | sudo tee -a /etc/hosts
       - name: Tests
         env:
           NODE_PATH: ${{ github.workspace }}/node_modules

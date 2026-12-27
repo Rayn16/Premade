@@ -209,10 +209,11 @@ const clickTurn = (page) => page.evaluate(() => {
       console.log(`timer: ${who}’s 30 seconds ran out and their page drew for them`);
     }
 
-    // Cat leaves the room: dropped 10 s into Cat's turn by the next player still here
+    // Cat leaves the room: dropped 10 s into Cat's turn by the next player still here (when the cards haven't ended the
+    // game by now; Cat leaves either way, as the Rematch below is for the two still here)
+    await cat.context().close();
+    delete pages.Cat;
     if (!(await ana.evaluate(() => lpc.lc().over))) {
-      await cat.context().close();
-      delete pages.Cat;
       for (let i = 0; i < 6 && (await ana.evaluate(() => lpc.lc().players[lpc.lc().turn].name)) !== 'Cat'; i++) {
         if (await ana.evaluate(() => lpc.lc().over)) break;
         const p = await turnPage(), n = await acts(p);
