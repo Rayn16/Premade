@@ -2408,8 +2408,13 @@ const leagueData = (over = {}) => ({
     assert.strictEqual(await text(pc, '#kClip'), 'Ctrl+Shift+K');
     await openSet(pc, 'clips');
     assert(await pc.isVisible('#optClipLen') && await pc.isVisible('#optClipVoice'), 'Settings, Clips has the rest');
-    await pc.click('#phraseRec');
-    await wait(pc, () => document.getElementById('voiceNote').textContent === 'Your phrase is “that was sick”. Press Test to try it.', null, 'your phrase recorded', 90000);
+    // the fake mic says it every 5 s, so a recording can start halfway and write down only its end: pressed again then
+    for (let i = 0; i < 8 && (await pc.inputValue('#optClipPhrase')) !== 'that was sick'; i++) {
+      await pc.evaluate(() => { document.getElementById('voiceNote').textContent = ''; });
+      await pc.click('#phraseRec');
+      await wait(pc, () => /^(Your phrase is|Heard|Didn’t|Couldn’t)/.test(document.getElementById('voiceNote').textContent), null, 'a phrase recorded', 90000);
+    }
+    assert.strictEqual(await text(pc, '#voiceNote'), 'Your phrase is “that was sick”. Press Test to try it.');
     assert.strictEqual(await pc.inputValue('#optClipPhrase'), 'that was sick');
     await pc.check('#optClipVoice');
     await wait(pc, () => lpc.toasts().includes('Clip saved when you said “that was sick”: Clip 7.webm'), null, 'the clip by voice', 60000);
