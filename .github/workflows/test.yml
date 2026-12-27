@@ -26,13 +26,6 @@ jobs:
           - { name: tft and customs, files: tft.e2e.js customs.e2e.js }
           - { name: 'aionrec, lastcard and board', files: aionrec.e2e.js lastcard.e2e.js board.e2e.js }
           - { name: the rest, files: '' }
-          - { name: backup 1, files: backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js }
-          - { name: backup 2, files: backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js }
-          - { name: backup 3, files: backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js }
-          - { name: backup 4, files: backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js }
-          - { name: backup 5, files: backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js }
-          - { name: backup 6, files: backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js backup.e2e.js }
-
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
