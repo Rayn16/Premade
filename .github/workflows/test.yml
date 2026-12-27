@@ -20,18 +20,16 @@ jobs:
         # the slow files, shared out to take about as long; "the rest" is every other file in package.json's "test", so a
         # new test only goes there
         include:
-          - { name: help loop 0, files: zz-help.js }
-          - { name: help loop 1, files: zz-help.js }
-          - { name: help loop 2, files: zz-help.js }
-          - { name: help loop 3, files: zz-help.js }
-          - { name: help loop 4, files: zz-help.js }
-          - { name: help loop 5, files: zz-help.js }
-          - { name: help loop 6, files: zz-help.js }
-          - { name: help loop 7, files: zz-help.js }
-          - { name: help loop 8, files: zz-help.js }
-          - { name: help loop 9, files: zz-help.js }
-          - { name: help loop 10, files: zz-help.js }
-          - { name: help loop 11, files: zz-help.js }
+          - { name: ingame, files: ingame.e2e.js }
+          - { name: ingame run 2, files: ingame.e2e.js }
+          - { name: ingame run 3, files: ingame.e2e.js }
+          - { name: voice and flash, files: voice.e2e.js flash.e2e.js }
+          - { name: league and coach, files: league.e2e.js coach.e2e.js }
+          - { name: league and coach run 2, files: league.e2e.js coach.e2e.js }
+          - { name: league and coach run 3, files: league.e2e.js coach.e2e.js }
+          - { name: tft and customs, files: tft.e2e.js customs.e2e.js }
+          - { name: 'aionrec, lastcard and board', files: aionrec.e2e.js lastcard.e2e.js board.e2e.js }
+          - { name: the rest, files: '' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,4 +50,38 @@ jobs:
               grep -qwF "$f" .github/workflows/test.yml || FILES+=" $f"
             done
           fi
-          SECS=150 xvfb-run -a .github/run-tests.sh $FILES
+          xvfb-run -a .github/run-tests.sh $FILES
+  # the desktop app itself (real Electron, its main.js and preload.js) against a local copy of site/
+  app:
+    name: desktop app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg xvfb
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install-deps chromium
+      - run: npm ci --no-audit --no-fund
+        working-directory: client
+      - run: xvfb-run -a npx electron --no-sandbox --use-fake-device-for-media-stream --proxy-server=127.0.0.1:9 client.test.js
+        working-directory: client
+        env:
+          NODE_PATH: ${{ github.workspace }}/node_modules
+  # server/ under `wrangler dev`
+  server:
+    name: server
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund wrangler@4
+      - run: npx playwright install --with-deps chromium
+      - run: node site/join.js # the page, for dial.test.js
+      - run: WRANGLER="$RUNNER_TEMP/wrangler/node_modules/.bin/wrangler" NODE_PATH="$PWD/node_modules" .github/run-tests.sh server/*.test.js
