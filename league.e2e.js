@@ -2546,18 +2546,22 @@ const leagueData = (over = {}) => ({
     assert.match((await text(pc, '#patchList')).replace(/\s+/g, ' '), /^Ahri Health 590 → 600 Q \(Orb of Deception\) cooldown 7 → 6 Lux No changes/);
     assert.deepStrictEqual(await pc.$$eval('#patchList .nrow:first-child .plines span', (l) => l.map((e) => e.className)), ['up', 'up'], 'more health and a shorter cooldown are better');
     await pc.click('#champRows .crow:first-child');
-    await wait(pc, () => document.getElementById('champDlg').open && /Your build/.test(document.getElementById('champDlgBody').textContent) && /Worst against/.test(document.getElementById('champDlgBody').textContent), null, 'Ahri’s page');
-    const champPage = (await text(pc, '#champDlgBody')).replace(/\s+/g, ' ');
-    for (const re of [/^8 games in your last 20: 6W 2L \(75%\), KDA 4\.0\. Mastery 7, 120,000 points\./, /By role Middle: 8 games, 6 won/i,
-      /Your runes Electrocute, Taste of Blood, Eyeball Collection, Treasure Hunter, Manaflow Band, Transcendence \(Domination with Sorcery\): in 8 of your 8 games with runes on it\./i,
-      /Your build \(from 8 games\) Start Doran’s Ring Health Potion First items, in order Luden’s Companion Zhonya’s Hourglass Rabadon’s Deathcap Boots Sorcerer’s Shoes/i,
-      /Skill order Your skill order on Ahri \(from 8 games\): start Q, W, E, then max Q, then W, then E\./i, /Against your lane opponents Zed: 6W 2L/i,
-      /Your matchup notes Against Zed: Respect his level 6\. Ward the side bushes\. Delete/i, /Patch 1\.1 Health 590 → 600 Q \(Orb of Deception\) cooldown 7 → 6$/i,
-      /In high elo Role\s.*Ahri middle won 55% of 4000 Master and up games on patch 25\.20\. Runes: Electrocute, Taste of Blood, Eyeball Collection, Treasure Hunter, Manaflow Band, Scorch \(Domination with Sorcery\): 63% won in 30 games\. Spells: Flash and Ignite\. Start Doran’s Ring Health Potion First items, in order Luden’s Companion Rabadon’s Deathcap Zhonya’s Hourglass Boots Sorcerer’s Shoes Also Black Cleaver Skill order: start Q, E, W, then max Q, then E, then W\. Best against: Lux, 67% won in 15 games \(\+150 gold at 10\); Garen, 53% won in 15 games \(\+50 gold at 10\)\. Worst against: Zed, 40% won in 10 games \(−200 gold at 10\)\. Your runes/i]) assert.match(champPage, re);
-    assert.deepStrictEqual(await pc.$$eval('#champDlgBody select option', (o) => o.map((x) => [x.value, x.textContent])), [['MIDDLE', 'Middle (4000 games)'], ['TOP', 'Top (3 games)']]);
-    await pc.selectOption('#champDlgBody select', 'TOP');
-    await wait(pc, () => /Not enough Master and up games with Ahri top yet/.test(document.getElementById('champDlgBody').textContent), null, 'too few games at the top');
-    assert(highAsked.includes('hi/103-MIDDLE.json') && highAsked.includes('hi/103-TOP.json'), 'Ahri’s most played role, then the top');
+    await wait(pc, () => document.getElementById('champDlg').open && document.querySelectorAll('#champDlgBody .ckit').length === 2, null, 'Ahri’s page');
+    // What's new 276: all in pictures; Zed, whom you met and wrote a note on, with your games and that note beside the map
+    const sect = (h) => `#champDlgBody section:has(> h3:text-is("${h}"))`, kit = (h) => pc.locator(`${sect(h)} .ckit img`).evaluateAll((l) => l.map((i) => i.alt));
+    assert.strictEqual((await pc.locator(`${sect("Yours")} .csum`).innerText()).replace(/\s+/g, ' '), '6 of 8 won KDA 4.0 · mastery 7, 120,000 points');
+    assert.deepStrictEqual(await kit('Yours'), ['Electrocute', 'Taste of Blood', 'Eyeball Collection', 'Treasure Hunter', 'Sorcery', 'Manaflow Band', 'Transcendence', 'Doran’s Ring', 'Health Potion', 'Sorcerer’s Shoes', 'Luden’s Companion', 'Zhonya’s Hourglass', 'Rabadon’s Deathcap']);
+    assert.deepStrictEqual(await kit('What they take'), ['Electrocute', 'Taste of Blood', 'Eyeball Collection', 'Treasure Hunter', 'Sorcery', 'Manaflow Band', 'Scorch', 'Flash', 'Ignite', 'Doran’s Ring', 'Health Potion', 'Sorcerer’s Shoes', 'Luden’s Companion', 'Rabadon’s Deathcap', 'Zhonya’s Hourglass', 'Black Cleaver']);
+    assert.deepStrictEqual(await pc.$$eval('#champDlgBody .ckit > div:has(kbd)', (l) => l.map((d) => [d.textContent, d.title])), [['QEWQQRQEQE', 'Start Q, E, W, then max Q, then E, then W'], ['QWEQQRQWQW', 'Start Q, W, E, then max Q, then W, then E']]);
+    assert.match((await text(pc, '#champDlgBody')).replace(/\s+/g, ' '), /^Matchups No opponent has 30 Master and up games here yet\. .*against Zed .*Patch 1\.1 Health 590 → 600 Q \(Orb of Deception\) cooldown 7 → 6$/);
+    assert.deepStrictEqual([await pc.getAttribute('.cvs .cwl', 'aria-label'), await pc.inputValue('.cvs textarea')], ['6 won, 2 lost', 'Respect his level 6. Ward the side bushes.']);
+    assert.deepStrictEqual(await pc.$$eval('#champDlgTop .tab', (l) => l.map((b) => [b.textContent, b.title, b.getAttribute('aria-selected')])), [['Middle', '4,000 games', 'true']], 'three games at the top aren’t a role');
+    // the note is written there: kept at once, and gone when emptied
+    await pc.fill('.cvs textarea', 'Ward early.');
+    assert.strictEqual(await pc.evaluate(() => JSON.parse(localStorage.getItem('lpc-notes'))['103|238']), 'Ward early.');
+    await pc.fill('.cvs textarea', '');
+    assert.strictEqual(await pc.evaluate(() => '103|238' in JSON.parse(localStorage.getItem('lpc-notes'))), false);
+    await pc.fill('.cvs textarea', 'Respect his level 6. Ward the side bushes.');
     await shot(pc, 'champion-page');
     await pc.click('#champDlgClose');
     // Profile's Recent games (What's new 203: match history lives there): each report with its replay, your laning and when everyone bought each item
@@ -2984,7 +2988,7 @@ const leagueData = (over = {}) => ({
       }), ['S', 'S', 'D', 'D', 'A', 'S'], 'tier letters after a new patch');
       assert(await hp.isVisible('#tierBan'), 'the Banned column');
       await hp.click('#tierRows tr:nth-child(2) td:nth-child(3)');
-      await wait(hp, () => document.getElementById('champDlg').open && /Ahri middle won 65% of 8000 Master and up games on patch 25\.20/.test(document.getElementById('champDlgBody').textContent), null, 'Ahri’s page from the tier list');
+      await wait(hp, () => document.getElementById('champDlg').open && document.querySelector('#champDlgTop .cfig')?.title === 'From 8,000 Master and up games, starting from last patch’s win rate', null, 'Ahri’s page from the tier list');
       await hp.click('#champDlgClose');
       console.log('tier list 2.0: Ahri rising, Zed falling, ban rates, and a row opens the champion’s page');
       // the matchup on the draft board (the Matchup explorer before What's new 202): your Ahri against their Zed in the middle
@@ -3143,14 +3147,17 @@ const leagueData = (over = {}) => ({
       // Ahri's page from it: Emerald and Diamond's games, with high elo's one-tricks and pro players, and champions to try
       await ep.click('#tierRows tr:first-child td:nth-child(3)');
       await wait(ep, () => document.getElementById('champDlg').open && /Pro players/.test(document.getElementById('champDlgBody').textContent) && /Champions to try/.test(document.getElementById('champDlgBody').textContent), null, 'Ahri’s page');
-      const ePage = (await text(ep, '#champDlgBody')).replace(/\s+/g, ' ');
-      for (const re of [/In Emerald and Diamond Games from .*Ahri middle won 60% of 3000 Emerald and Diamond games on patch 25\.20\. Runes: Arcane Comet, Manaflow Band, Transcendence, Scorch, Taste of Blood, Treasure Hunter \(Sorcery with Domination\): 60% won in 30 games\. Spells: Flash and Teleport\. Start Doran’s Ring First items, in order Luden’s Companion Zhonya’s Hourglass Boots Sorcerer’s Shoes Best against: Zed, 60% won in 30 games \(\+0 gold at 10\)\. One-tricks/i,
-        /One-tricks The players with the most of these games on Ahri, and what they take\. Player 1: 8 games, 75% won\. Arcane Comet \(Sorcery with Domination\), Flash and Teleport\. Luden’s Companion Zhonya’s Hourglass Sorcerer’s Shoes Player 2: 4 games, 100% won\. Electrocute \(Domination with Sorcery\), Flash and Ignite\. Pro players/i,
-        /Pro players Their latest solo queue games on Ahri, with their items in the order they bought them\. Faker \(T1\), Oct 18: won against Zed\. Arcane Comet \(Sorcery with Domination\), Flash and Teleport\. Luden’s Companion Sorcerer’s Shoes Zhonya’s Hourglass Chovy \(GEN\), Oct 18: won against Zed\. .* Pro players and their teams from Leaguepedia, under CC BY-SA\. Champions to try/i,
-        /Champions to try If you like Ahri, try these: the champions high elo Ahri players also play most\. Zed 40% of Ahri players play it Vi 30% of Ahri players play it Darius 17% of Ahri players play it/i]) assert.match(ePage, re);
-      assert.deepStrictEqual(await ep.$$eval('#champDlgBody select option', (o) => o.map((x) => [x.value, x.textContent])), [['', 'Master and up'], ['ed', 'Emerald and Diamond']]);
-      await ep.selectOption('#champDlgBody select', '');
-      await wait(ep, () => /In high elo .*Ahri middle won 65% of 8000 Master and up games on patch 25\.20/i.test(document.getElementById('champDlgBody').innerText.replace(/\s+/g, ' ')), null, 'Master and up’s games on Ahri’s page');
+      const eKit = (h, sel) => ep.locator(`#champDlgBody section:has(> h3:text-is("${h}")) ${sel}`).evaluateAll((l) => l.map((e) => (e.alt ?? e.innerText).replace(/\s+/g, ' ').trim()));
+      assert.deepStrictEqual(await eKit('What they take', '.ckit img'), ['Arcane Comet', 'Manaflow Band', 'Transcendence', 'Scorch', 'Domination', 'Taste of Blood', 'Treasure Hunter', 'Flash', 'Teleport', 'Doran’s Ring', 'Sorcerer’s Shoes', 'Luden’s Companion', 'Zhonya’s Hourglass']);
+      assert.deepStrictEqual(await eKit('One-tricks', '.csum'), ['8 games 75% won', '4 games 100% won']);
+      assert.deepStrictEqual(await eKit('Pro players', '.csum'), ['Faker T1 · Oct 18 · won against', 'Chovy GEN · Oct 18 · won against']);
+      assert.deepStrictEqual((await eKit('Pro players', '.clist > div:first-child .ckit img')).slice(-3), ['Luden’s Companion', 'Sorcerer’s Shoes', 'Zhonya’s Hourglass']);
+      assert.deepStrictEqual(await eKit('Champions to try', '.champ'), ['Zed 40% of Ahri players play it', 'Vi 30% of Ahri players play it', 'Darius 17% of Ahri players play it']);
+      assert.match(await text(ep, '#champDlgBody'), /Leaguepedia, under CC BY-SA/);
+      assert.strictEqual(await ep.inputValue('#champDlgTop select'), 'ed');
+      assert.strictEqual(await ep.$eval('#champDlgTop .cfig', (e) => e.title), 'From 3,000 Emerald and Diamond games');
+      await ep.selectOption('#champDlgTop select', '');
+      await wait(ep, () => /^From 8,000 Master and up games/.test(document.querySelector('#champDlgTop .cfig')?.title), null, 'Master and up’s games on Ahri’s page');
       await shot(ep, 'champion-page-one-tricks');
       await ep.click('#champDlgClose');
       console.log('builds at your rank: the tier list and Ahri’s page on Emerald and Diamond’s games, with one-tricks, pro players and champions to try');

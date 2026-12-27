@@ -1,7 +1,7 @@
 // League's numbers without our server (What's new 274), in Chromium with its cache on, a plain web server for the page
 // and its number files, and our server refusing everything: the pick helper's board, tier list and a champion's page still
 // show; a champ select and 12 hours on Pregame ask our server for no League numbers; both teams' gold mirrors; the
-// early or late line shows and hides; Emerald goes by ed.json; a failed first load is tried again after a minute.
+// early or late line shows and hides; a champion's lane opponents on a map; Emerald goes by ed.json; a failed first load is tried again after a minute.
 //   NODE_PATH=/path/to/node_modules node numbers.e2e.js
 require('./site/join');
 const { file } = require('./fake-numbers');
@@ -14,7 +14,7 @@ const DDATA = Object.fromEntries(CH.map(({ key, tag }) => [`Champ${key}`, { id: 
 // every champion half won in 1,000 games; 4 and 5 (a bottom lane) early, 9 and 10 late; 4 is 220 gold ahead of 9, and 5 adds 80 to its partner's lead
 const len = (short, long) => [0, 0, 500, short, 500, long, 0, 0];
 const SUM = { p: '16.23', c: Object.fromEntries(CH.map(({ key, role }) => [key, { [role]: [1000, 500] }])), total: 999,
-  lane: { BOTTOM: { 4: [9, 300, 150, 220] }, TOP: { 1: [6, 30, 15, -204] } }, gold: { UTILITY: { 5: 60, 10: -90 } }, help: { BOTTOM: {}, UTILITY: { 5: 80, 10: -40 } },
+  lane: { BOTTOM: { 4: [9, 300, 150, 220] }, TOP: { 1: [6, 30, 15, -204] }, MIDDLE: { 3: [13, 300, 200, 150, 18, 100, 30, -180, 23, 20, 20, 900, 28, 60, 30, 0] } }, gold: { UTILITY: { 5: 60, 10: -90 } }, help: { BOTTOM: {}, UTILITY: { 5: 80, 10: -40 } },
   len: { 4: { BOTTOM: len(300, 200) }, 5: { UTILITY: len(300, 200) }, 9: { BOTTOM: len(200, 300) }, 10: { UTILITY: len(200, 300) } } };
 const ED = { ...SUM, c: { ...SUM.c, 3: { MIDDLE: [1000, 600] } }, lane: {}, gold: {}, help: {} }; // Emerald's best middle is 3
 const champ = (c, role) => Array.from({ length: 20 }, (_, i) => ({ p: '16.23', t: 1000 + i, w: i % 2, o: null, g: 0, s: [4, 14], rn: null, b: [], k: null }));
@@ -104,7 +104,24 @@ const select = (us, them) => ({ localPlayerCellId: 2, timer: { phase: 'BAN_PICK'
     const later = files.slice(before);
     assert(later.length >= 20 && later.every((f) => f === 'hi.json' || f === 'ed.json'), `only the two files, once an hour: ${later}`);
     await p.click('#tierRows tr:first-child td:nth-child(3)');
-    await run(10, () => document.getElementById('champDlg').open && /won 50% of 1000 Master and up games/.test(document.getElementById('champDlgBody').textContent), 'a champion’s page');
+    await run(10, () => document.getElementById('champDlg').open && document.querySelectorAll('.cmap .cfoe').length === 3, 'a champion’s page');
+    // What's new 276: its lane opponents on a map: 30 games or more, hard to easy, each win rate pulled by 1,000 games toward
+    // what the two champions' own give; the most played one beside it, then the one picked with the keyboard
+    assert.deepStrictEqual(await p.$$eval('.cmap .cfoe', (l) => l.map((b) => [b.textContent, b.dataset.k])), [['Champ 1848.2%', 'risky'], ['Champ 2850.0%', 'good'], ['Champ 1353.8%', 'great']]);
+    const spots = () => p.$$eval('.cmap .cfoe', (l) => l.map((b) => { const a = b.getBoundingClientRect(); return [a.left, a.top].map(Math.round); }));
+    const [hard, even, easy] = await spots();
+    assert(hard[0] < even[0] && even[0] < easy[0] && easy[1] < even[1] && even[1] < hard[1], `wins to the right, gold up: ${[hard, even, easy]}`);
+    const vs = async () => (await p.$$eval('.cvs .cpair > b, .cvs .cline b', (l) => l.map((b) => b.textContent)));
+    assert.deepStrictEqual(await vs(), ['Champ 13', '53.8%', '+150']);
+    await p.focus('.cmap .cfoe:nth-of-type(1)');
+    await p.keyboard.press('Enter');
+    assert.deepStrictEqual([await vs(), await p.$$eval('.cfoe[aria-pressed="true"]', (l) => l.map((b) => b.dataset.f)), await p.evaluate(() => document.activeElement.dataset.f)], [['Champ 18', '48.2%', '−180'], ['foe18'], 'foe18']);
+    // a phone's width: a list, two a row, and nothing sideways
+    await p.setViewportSize({ width: 420, height: 900 });
+    const list = await spots();
+    assert(list[0][1] === list[1][1] && list[2][1] > list[0][1] && list[2][0] === list[0][0], `hard to easy, two a row: ${list}`);
+    assert(await p.$eval('#champDlg', (d) => d.scrollWidth <= d.clientWidth), 'nothing sideways');
+    await p.setViewportSize({ width: 1500, height: 1000 });
     await p.click('#champDlgClose');
     assert.deepStrictEqual(asks.filter((u) => /\/riot\/(champ|summary|runes|alike|places)/.test(u)), [], 'our server asked for none of it');
     // Emerald: the same draft goes by ed.json
