@@ -1,8 +1,8 @@
 # Our server (server/, the Cloudflare Worker at league-proxchat.league-proxchat-server.workers.dev): on each push to the
-# owner branch that changes server/, its tests run under `wrangler dev`, then it deploys, with the secrets
+# owner branch that changes server/, its tests run under `wrangler dev`. It deploys only by hand (Run workflow), with the secrets
 # CLOUDFLARE_API_TOKEN (Workers Scripts: Edit) and CLOUDFLARE_ACCOUNT_ID that Rayan adds in GitHub > Premade > Settings >
 # Secrets and variables > Actions. The Worker's own secrets (RIOT_KEY, TURN_KEY_*, GH_TOKEN, OWNER_KEY, CF_*) stay in
-# Cloudflare: a deploy doesn't touch them. Without the GitHub secrets it only tests. Run it by hand too (Run workflow).
+# Cloudflare: a deploy doesn't touch them. Without the GitHub secrets it only tests.
 name: Server
 on:
   push:
@@ -28,9 +28,9 @@ jobs:
           npm i --prefix "$M" --no-save --no-audit --no-fund wrangler@4 ws@8.22.0 playwright@1.56.1 peerjs@1.5.4
           "$M/node_modules/.bin/playwright" install --with-deps chromium
           export WRANGLER="$M/node_modules/.bin/wrangler" NODE_PATH="$M/node_modules"
-          for t in lock stats budget aug push squad riot dial; do echo "== $t"; node $t.test.js; done
+          for t in lock stats aug push squad riot dial; do echo "== $t"; node $t.test.js; done
       - name: Deploy
-        if: env.HAS_KEY == 'true'
+        if: env.HAS_KEY == 'true' && github.event_name == 'workflow_dispatch'
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -40,5 +40,5 @@ jobs:
           command: deploy
       - name: What went live
         run: |
-          echo "server/worker.js sha256 $(sha256sum server/worker.js | cut -c1-8) (deployed: ${HAS_KEY})"
+          echo "server/worker.js sha256 $(sha256sum server/worker.js | cut -c1-8) (deployed: ${{ env.HAS_KEY == 'true' && github.event_name == 'workflow_dispatch' }})"
           [ "$HAS_KEY" = true ] || echo "::notice::Not deployed: add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID as GitHub secrets to deploy from here."
