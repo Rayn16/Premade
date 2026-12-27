@@ -5,6 +5,7 @@
 // friends over the stored games, the helpers' last 100, Profile's Show more from the store, and a restart that asks
 // only for new games.
 //   NODE_PATH=/path/to/node_modules:$(npm root -g) node history.e2e.js
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');

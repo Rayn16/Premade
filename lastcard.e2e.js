@@ -4,6 +4,7 @@
 // clicking, Dan joins mid-game and only watches, Ben reloads and gets his hand back, a turn times out, Cat leaves and
 // is dropped, and the page's DOM nodes and listeners stay flat over 200 redraws and 3 games.
 //   NODE_PATH=/path/to/node_modules node lastcard.e2e.js
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');

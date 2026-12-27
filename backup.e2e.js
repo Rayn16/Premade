@@ -4,6 +4,7 @@
 // meanwhile doesn't lock its owner out, that a server that's down isn't asked without a pause, and that a room with a
 // password never uses the backup.
 // Needs the npm packages peer@1.0.2, peerjs@1.5.4 and playwright; run with NODE_PATH listing their node_modules.
+require('./site/join');
 const fs = require('fs'), path = require('path'), http = require('http'), net = require('net'), assert = require('assert');
 const { PeerServer } = require('peer');
 const { chromium } = require('playwright');

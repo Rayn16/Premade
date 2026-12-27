@@ -4,6 +4,7 @@
 // and 2 of 14 wins give the gank goal; a habit with 2 losses left out; 9 games: no goal), the crawl reading last week's
 // games and picking the goal, and the Squad page's panel with this week's blocks and the 3 worst moments cut as clips.
 //   NODE_PATH=/path/to/node_modules node squadcoach.e2e.js        (SHOTS=folder saves screenshots)
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');

@@ -2,6 +2,7 @@
 // zoomed, and who's talking in any game on the overlay (a stand-in for the desktop app 1.38, window.lpcClient). The file,
 // pin, search, Files and past sessions checks went with the room chat in What's new 152.
 //   NODE_PATH=/path/to/node_modules node extras.e2e.js
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');

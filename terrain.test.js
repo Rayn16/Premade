@@ -1,5 +1,6 @@
 // node terrain.test.js: checks site/terrain.js against a few spots of the Rift, and that it lines up with Rayan's real
 // minimap. Prints ok.
+require('./site/join');
 const fs = require('fs');
 const zlib = require('zlib');
 const assert = require('assert');

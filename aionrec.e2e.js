@@ -6,6 +6,7 @@
 // records too, and a recording with no boss in it is binned.
 // The frames are drawn at Rayan's 2560x1440 with his UI's places; Tesseract reads them (app 1.42).
 // Needs playwright: NODE_PATH=$(npm root -g) node aionrec.e2e.js
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');

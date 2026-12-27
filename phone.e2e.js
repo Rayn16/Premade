@@ -3,6 +3,7 @@
 // shares the invite through the phone's share sheet and keeps his screen on while in the room; he gets the menu along
 // the bottom, no screen-share controls, no screen step in setup and no sideways scrolling, and Ana's Help says he's on
 // his phone.
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');

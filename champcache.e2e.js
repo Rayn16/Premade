@@ -3,6 +3,7 @@
 // for 33 minutes asks for each champion once, not every 10 minutes; a restart asks for none; an answer of 500 isn't
 // kept (Cloudflare sends it as no-store, seen while our server was down; without that the browser would keep it); the next half day asks for each once more.
 //   NODE_PATH=/path/to/node_modules node champcache.e2e.js
+require('./site/join');
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), assert = require('assert');
 const { chromium } = require('playwright');
 const SITE = path.join(__dirname, 'site');

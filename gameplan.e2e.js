@@ -3,6 +3,7 @@
 // games one way left out, no plan under 20 games; the timeline reader filling lpc-plan in the background and never in
 // champ select; the Pregame card once all 5 lock (under Squad comp's card); the loading screen's line; the switch.
 //   NODE_PATH=/path/to/node_modules node gameplan.e2e.js        (SHOTS=folder saves screenshots)
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');

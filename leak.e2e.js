@@ -4,6 +4,7 @@
 // event listeners, live intervals and pending timeouts are logged. After WARM minutes of warm-up (default 5) the
 // median of the first 5 samples is compared with the median of the last 5: it fails on steady growth.
 //   NODE_PATH=/path/to/node_modules node leak.e2e.js            (MINS=2 WARM=0 for a quick run, LEAK=1 to see it fail)
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');

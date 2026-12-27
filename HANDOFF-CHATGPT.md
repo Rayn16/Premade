@@ -16,7 +16,7 @@ https://github.com/Rayn16/Premade (public, MIT).
 
 | Path | What |
 |---|---|
-| `site/index.html` | The whole web app (one big file): voice rooms, profile, stats, clips, settings, What's new (`NEWS`), and the `FEATURES` array. |
+| `site/src/` | The whole web app, in parts that `site/join.js` joins into `site/index.html` (change the parts, not that file): voice rooms, profile, stats, clips, settings, What's new (`NEWS`), and the `FEATURES` array. |
 | `site/overlay.html`, `remote.html`, `profile.html`, `tracker.html`, `who.html` | In-game overlay, phone remote, shared profile, minimap test page, "who has Premade" page. |
 | `site/camera-box.js`, `site/terrain.js` | Minimap detector; wall/river/brush grid. |
 | `client/` | Electron 37 Windows app. Loads the live site and adds screen capture, overlay, League local data, global shortcuts, recording, self-update. |

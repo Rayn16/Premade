@@ -2,6 +2,7 @@
 // screen recording with Clip anywhere off, shows Valorant in the menu from then on, and the clip key saves
 // "Valorant clip HH-MM" onto the Valorant page, not League's Clips page. Before 266 nothing recorded outside League.
 //   NODE_PATH=/path/to/node_modules node valorant.e2e.js
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');

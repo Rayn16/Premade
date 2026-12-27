@@ -5,6 +5,7 @@
 // spot; a video that can't play outside YouTube is skipped; the corner player on another page and when scrolled away
 // (the frame never re-made, never under 356x200); Close and leaving the room take the player away; and DOM nodes and listeners stay flat over 30 opens and closes.
 //   NODE_PATH=/path/to/node_modules node watch.e2e.js
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');

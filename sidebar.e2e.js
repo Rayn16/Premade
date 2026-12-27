@@ -5,6 +5,7 @@
 // page opened another way swaps it too, Settings at the end of both lists and opening without a swap (What's new 229), no slide at startup, Reduced = a short fade, off = none; a narrow window is
 // icons only with no edge; a phone's bottom bar swaps the same way. SHOTS=<folder> saves pictures.
 //   NODE_PATH=/path/to/node_modules node sidebar.e2e.js
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');

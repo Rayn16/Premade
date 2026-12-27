@@ -105,6 +105,10 @@ jobs:
           git archive ${{ steps.live.outputs.sha }} site | tar -x --strip-components=1 -C out
           git archive HEAD site | tar -x --strip-components=1 -C out/test
           rm -f out/_redirects out/test/_redirects
+          for d in out out/test; do # the page from its parts (none in a commit from before the split)
+            if [ -d $d/src ]; then cat $d/src/* > $d/index.html; rm -r $d/src $d/join.js; fi
+          done
+          sha256sum out/index.html out/test/index.html
           cp app/* out/
           if [ -d numbers/site ]; then mv numbers/site out/numbers; fi
           cat out/latest.yml

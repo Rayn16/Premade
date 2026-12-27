@@ -1,0 +1,1731 @@
+<script>
+  // The theme (Settings > Look), on the page before it shows: red and black unless you picked another ('dark', League's
+  // blue and gold back when it was the default, counts as the default), Light while your computer is in light mode if
+  // you ticked that, and your own main colour. That colour fills buttons, with black or white text, whichever reads
+  // better; the trim, links and lines in it are mixed toward white or black, whichever reads on the page, until they
+  // read well (4.5:1) on all of its backgrounds. Custom is your own background and text over red and black: panels a
+  // step toward that white or black, the page moved the other way until it reads on its panels too, then your text
+  // and the gold, green, amber and red text mixed toward it until they read, and dim text between yours and the page.
+  // Main colour from the champion I'm playing puts that champion's colour (champLook) in place of yours. Settings calls
+  // this again after a change, and for the Custom card's preview (el).
+  function lpcLook(el = document.documentElement, t) {
+    let o = {};
+    try { t ??= localStorage.getItem('lpc-theme') || ''; o = JSON.parse(localStorage.getItem('lpc-opts')) || {}; } catch {}
+    if (el === document.documentElement && o.themeAuto && matchMedia('(prefers-color-scheme: light)').matches) t = 'light';
+    el.dataset.theme = ['league', 'light', 'purple', 'green', 'mono', 'custom'].includes(t) ? t : 'red';
+    for (const k of ['bg', 'panel', 'raised', 'fg', 'muted', 'line', 'gold', 'gold-hi', 'gold-line', 'accent', 'accent-fg', 'link', 'talk', 'best', 'good', 'warn', 'bad']) el.style.removeProperty('--' + k);
+    el.style.removeProperty('color-scheme'); // the theme's own colours, then yours over them
+    const ok = (h) => /^#[0-9a-f]{6}$/i.test(h || ''), custom = el.dataset.theme === 'custom';
+    const main = o.champLook && o.champMain && ok(o.champMain.hex) ? o.champMain.hex : o.main; // your champion's, if you ticked that
+    if (!custom && !ok(main)) return;
+    const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), hex = (c) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
+    const lin = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4), lum = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+    const mix = (a, b, w) => a.map((v, i) => Math.round(v * w + b[i] * (1 - w)));
+    const css = getComputedStyle(el), get = (k) => rgb(css.getPropertyValue('--' + k).trim());
+    let [fg, ...backs] = ['fg', 'bg', 'panel', 'raised'].map(get);
+    const reads = (c) => backs.every((b) => (Math.max(lum(c), lum(b)) + 0.05) / (Math.min(lum(c), lum(b)) + 0.05) >= 4.5);
+    const readable = (c, to) => { let w = 20; while (w && !reads(mix(c, to, w / 20))) w--; return mix(c, to, w / 20); };
+    const want = custom && ok(o.customBg) ? rgb(o.customBg) : backs[0], light = lum(want) > 0.179, pole = light ? [0, 0, 0] : [255, 255, 255];
+    const own = {};
+    if (custom) {
+      for (let w = 20; w >= 0; w--) {
+        const b = mix(want, pole.map((v) => 255 - v), w / 20);
+        backs = [b, mix(pole, b, 0.05), mix(pole, b, 0.09)];
+        if (reads(pole)) break;
+      }
+      fg = readable(ok(o.customFg) ? rgb(o.customFg) : fg, pole);
+      const [bg, panel, raised] = backs, text = hex(fg);
+      Object.assign(own, { bg: hex(bg), panel: hex(panel), raised: hex(raised), fg: text, 'gold-hi': text, talk: text, muted: hex(readable(mix(fg, bg, 0.6), fg)), line: hex(mix(pole, bg, 0.16)) });
+      for (const k of ['best', 'good', 'warn', 'bad']) own[k] = hex(readable(get(k), pole));
+      el.style.colorScheme = light ? 'light' : 'dark';
+    }
+    const m = ok(main) ? rgb(main) : get('accent'), text = hex(readable(m, pole)); // Custom without a main colour: red and black's
+    Object.assign(own, { accent: hex(m), 'accent-fg': lum(m) > 0.179 ? '#000000' : '#ffffff', gold: text, link: text, 'gold-line': hex(mix(m, backs[1], 0.5)) });
+    for (const k in own) el.style.setProperty('--' + k, own[k]);
+  }
+  lpcLook();
+</script>
+</head>
+<body>
+<div class="app">
+  <nav class="rail" aria-label="Sections">
+    <div class="brand"><span id="brandP" class="bhead"><img src="icon-192.png" alt=""><span>Premade</span></span><span id="brandL" class="bhead side" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M14.5 6.5 18 3h3v3l-3.5 3.5M5 14l4 4M7 17l-3 3M3 19l2 2"/></svg><span>League</span></span></div>
+    <p class="group">Premade</p>
+    <div id="premadeList" class="rlist">
+    <button class="nav" type="button" data-view="voice" aria-current="page"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Rooms</span></button>
+    <button class="nav pc-only" type="button" data-view="help"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M10 8l4 3-2 .5-1 2z"/></svg><span>Remote help</span></button>
+    <button class="nav lcu-only" type="button" data-view="record"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg><span>Recording</span></button>
+    <button class="nav" type="button" data-view="aion"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V9M12 9C9 5 5 4 2 5c1 4 4 7 10 8M12 9c3-4 7-5 10-4-1 4-4 7-10 8"/></svg><span>Aion 2</span></button>
+    <button class="nav client-only" type="button" data-view="val"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></svg><span>Valorant</span></button>
+    <button class="nav client-only" type="button" data-view="re4"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="4"/><circle cx="16" cy="12" r="4"/></svg><span>RE4 co-op</span></button>
+    <button class="nav" type="button" data-view="settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg><span>Settings</span></button>
+    </div>
+    <div id="leagueList" class="rlist" hidden>
+      <button class="nav" type="button" data-view="profile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c.9-4.3 4.1-6.5 8-6.5s7.1 2.2 8 6.5"/></svg><span>Profile</span></button>
+      <button class="nav client-only" type="button" data-view="squad"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.7-3.6 3.3-5.5 6.5-5.5s5.8 1.9 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/></svg><span>Squad</span></button>
+      <button class="nav client-only" type="button" data-view="pregame"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 12l2 2 4-4M9 17h6"/></svg><span>Pregame</span></button>
+      <button class="nav client-only" type="button" data-view="game"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M14.5 6.5 18 3h3v3l-3.5 3.5M5 14l4 4M7 17l-3 3M3 19l2 2"/></svg><span>Game</span></button>
+      <button class="nav" type="button" data-view="stats"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M6 17v-6M11 17V6M16 17v-4M21 17V9"/></svg><span>Stats</span></button>
+      <button class="nav" type="button" data-view="tft"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9zM12 8.5l3 1.75v3.5L12 15.5l-3-1.75v-3.5z"/></svg><span>TFT</span></button>
+      <button class="nav lcu-only" type="button" data-view="clips"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="m17 10 4-2.5v9L17 14"/></svg><span>Clips</span></button>
+      <div id="leagueFoot" class="rfoot"></div>
+    </div>
+    <button id="leagueNav" class="nav league" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M14.5 6.5 18 3h3v3l-3.5 3.5M5 14l4 4M7 17l-3 3M3 19l2 2"/></svg><img src="icon-192.png" alt=""><span>League</span></button>
+    <div class="me-box">
+      <span id="railPic" class="pic" aria-hidden="true"></span>
+      <span class="me-id"><b id="railName"></b><small id="railMicText" class="rooms-only"></small></span>
+      <button id="railMic" class="micbtn rooms-only" type="button" title="Mute or unmute your mic" aria-label="Mute or unmute your mic"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg></button>
+    </div>
+  </nav>
+  <button id="railGrip" class="grip" type="button" aria-label="Make the sidebar smaller"></button>
+  <span id="railTip" class="railtip" aria-hidden="true"></span>
+
+  <main>
+    <p id="msg" role="alert"></p>
+
+    <section class="view" data-view="profile" aria-label="Profile" hidden>
+      <div class="promain">
+      <header class="prohead" aria-label="Player">
+        <div class="proback" aria-hidden="true"><img id="proArt" class="proart" alt="" hidden></div>
+        <div class="protop">
+          <div id="proFindBox" hidden>
+            <form id="proFind" class="chatform" role="search">
+              <input id="proId" type="search" autocomplete="off" spellcheck="false" placeholder="Look up a player: Name#TAG" aria-label="Look up a player by Riot ID">
+              <button id="proGo" class="btn" type="submit">Look up</button>
+            </form>
+            <p id="proFindNote" class="hint" role="status"></p>
+          </div>
+          <button id="proBgBtn" class="probg" type="button" aria-expanded="false" aria-controls="proBgBox" hidden><img id="proBgThumb" alt=""><span><small>Background</small><b id="proBgName"></b></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        </div>
+        <div class="proid">
+          <div class="proicon"><img id="proIcon" alt="Profile icon" hidden><span id="proLvl" class="lvl"></span></div>
+          <div>
+            <h1 class="proname"><span id="proName"></span><small id="proTag"></small></h1>
+            <p id="proSub" class="hint"></p>
+          </div>
+          <div id="proPast" class="tags past" aria-label="Past ranks" hidden></div>
+          <p id="proStatus" class="pstat" hidden><span class="dot"></span><span></span></p>
+          <div class="toolbar">
+            <select id="proAcct" aria-label="Your account" hidden></select>
+            <button id="profileBtn" class="btn" type="button" hidden>Share my profile</button>
+            <button id="proBack" class="btn" type="button" hidden>Back to my profile</button>
+            <button id="proRefresh" class="btn icon" type="button" aria-label="Refresh" title="Refresh" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
+            <details id="proMenu" class="cmore promenu">
+              <summary class="btn" aria-label="More: compare, accounts"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
+              <div class="cmenu">
+                <button id="proForget" class="btn" type="button" hidden>Not you?</button>
+                <button id="proCmp" class="btn" type="button" aria-expanded="false" hidden>Compare with me</button>
+                <button id="proMineToo" class="btn" type="button" hidden>Add to my accounts</button>
+              </div>
+            </details>
+          </div>
+        </div>
+        <div id="proShow" class="proshow" aria-label="Ranks and mastery"></div>
+        <div id="proBgBox" class="probox" role="dialog" aria-labelledby="h-probg" hidden>
+          <div class="probox-head"><h2 id="h-probg" class="ph">Background</h2><button id="proBgX" class="btn ghost" type="button" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+          <button id="proBgLeague" class="prolg" type="button" aria-pressed="false" hidden><img alt=""><span><b>Same as League</b><small></small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></button>
+          <div class="prochamps"><input id="proBgFind" type="search" autocomplete="off" spellcheck="false" placeholder="Find a champion" aria-label="Find a champion"><span id="proBgChamps"></span></div>
+          <div id="proBgSkins" class="proskins"></div>
+          <div class="proreach"><b>Your skin covers</b><div id="proBgReach" class="pills" role="group" aria-label="Your skin covers"><button type="button" data-reach="top" aria-pressed="true">Top of Profile</button><button type="button" data-reach="page" aria-pressed="false">All of Profile</button><button type="button" data-reach="app" aria-pressed="false">Every page</button></div></div>
+          <button id="proBgTint" class="proswitch" type="button" role="switch" aria-checked="true"><i aria-hidden="true"></i><span><b>Color from the skin</b><small id="proBgTintNote">Only Profile. Off keeps Premade’s usual colors</small></span></button>
+        </div>
+      </header>
+      <section id="weekBox" class="panel" aria-labelledby="h-week" hidden>
+        <h2 id="h-week" class="ph"></h2>
+        <div id="weekTiles" class="timers"></div>
+        <div class="toolbar"><button id="weekOk" class="btn small" type="button">Got it</button></div>
+      </section>
+      <section id="profileOut" class="panel" aria-label="Your profile link" hidden>
+        <p class="hint">A web page with your rank, record and top champions that anyone can open, from your last 100 games. It shows them as they are now, so make a new link later to update it.</p>
+        <label class="field">Your link <input id="profileLink" readonly spellcheck="false"></label>
+        <div class="toolbar"><button id="profileCopy" class="btn small" type="button">Copy</button><a id="profileOpen" class="btn small" href="#" target="_blank" rel="noopener">Open it</a></div>
+      </section>
+      <p id="proNote" class="phase" role="status" hidden></p>
+      <p id="proApp" class="hint browser-only pc-only" hidden>On Windows? <a href="Premade-Setup.exe" download>Get the desktop app</a>: it reads your profile from League while it’s open.</p>
+      <section id="proCmpBox" class="panel" aria-labelledby="h-procmp" hidden>
+        <h2 id="h-procmp" class="ph">Side by side</h2>
+        <p id="cmpNote" class="hint"></p>
+        <div class="tablewrap"><table class="ready cmp"><thead><tr><th></th><th id="cmpA"></th><th id="cmpB"></th></tr></thead><tbody id="cmpRows"></tbody></table></div>
+      </section>
+      <section id="proLiveBox" class="panel" aria-labelledby="h-prolive" hidden>
+        <div class="lhead"><h2 id="h-prolive" class="ph">Live game</h2><button id="proLiveOn" class="proswitch" type="button" role="switch" aria-checked="true" title="Off hides the live game on every profile until you turn it back on"><b>Show</b><i aria-hidden="true"></i></button></div>
+        <div id="proLiveTeams" class="lteams"></div>
+      </section>
+      <div class="prodash">
+        <section id="proGamesBox" class="panel" aria-labelledby="h-proform">
+          <div class="progh"><h2 id="h-proform" class="ph">Recent games</h2>
+          <div id="proQueues" class="tabs" role="tablist" aria-label="Queues">
+            <button class="tab" type="button" role="tab" data-q="all">All</button>
+            <button class="tab" type="button" role="tab" data-q="solo">Solo/Duo</button>
+            <button class="tab" type="button" role="tab" data-q="flex">Flex</button>
+            <button class="tab" type="button" role="tab" data-q="normal">Normal</button>
+            <button class="tab" type="button" role="tab" data-q="aram">ARAM</button>
+          </div></div>
+          <div id="proForm" class="timers"></div>
+          <div id="proWl" class="blk" aria-hidden="true"></div>
+          <div id="proChamps" class="picks"></div>
+          <form id="matchFilter" class="pick" role="search" aria-label="Filter these games">
+            <label>Search <input id="mfFind" type="search" autocomplete="off" spellcheck="false" placeholder="Champion or player"></label>
+            <label>Champion <select id="mfChamp"><option value="">Any</option></select></label>
+            <label>Role <select id="mfRole"><option value="">Any</option><option value="TOP">Top</option><option value="JUNGLE">Jungle</option><option value="MIDDLE">Middle</option><option value="BOTTOM">Bottom</option><option value="UTILITY">Support</option></select></label>
+            <label>Result <select id="mfRes"><option value="">Any</option><option value="w">Wins</option><option value="l">Losses</option></select></label>
+            <label id="mfWithBox">Friend <select id="mfWith"><option value="">Anyone</option></select></label>
+            <label>When <select id="mfWhen"><option value="">Any time</option><option value="0">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></label>
+            <button id="exportBtn" class="btn small" type="button">Export to a spreadsheet</button>
+          </form>
+          <p id="matchNote" class="hint" role="status" hidden></p>
+          <ol id="proGames" class="games"></ol>
+          <div id="proMoreBar" class="toolbar" hidden><button id="proMore" class="btn small" type="button">Show more games</button><span id="proMoreNote" class="hint" role="status"></span></div>
+        </section>
+        <div class="stack">
+          <section id="proRankBox" class="panel" aria-labelledby="h-proranks">
+            <h2 id="h-proranks" class="ph">Ranked this season</h2>
+            <div id="proRanks" class="ranks"></div>
+          </section>
+          <section id="proTagsBox" class="panel" aria-labelledby="h-protags" hidden>
+            <h2 id="h-protags" class="ph">Tags <button class="tip" type="button" popovertarget="t-tags" aria-label="About tags and past ranks">?</button></h2>
+            <div id="proTags" class="tags"></div>
+          </section>
+          <section id="proRolesBox" class="panel" aria-labelledby="h-proroles" hidden>
+            <h2 id="h-proroles" class="ph">Roles</h2>
+            <p id="proRolesNote" class="hint"></p>
+            <div class="tablewrap"><table class="ready"><thead><tr><th>Role</th><th>Games</th><th>Won</th></tr></thead><tbody id="proRoles"></tbody></table></div>
+          </section>
+          <section id="proChampBox" class="panel" aria-labelledby="h-prochamps" hidden>
+            <h2 id="h-prochamps" class="ph">Champions</h2>
+            <p id="proChampNote" class="hint"></p>
+            <div class="tablewrap"><table class="ready"><thead><tr><th>Champion</th><th>Games</th><th>Won</th><th>KDA</th><th>CS</th></tr></thead><tbody id="proChampRows"></tbody></table></div>
+          </section>
+          <section id="proMasteryBox" class="panel" aria-labelledby="h-promastery">
+            <h2 id="h-promastery" class="ph">Mastery</h2>
+            <div id="proMastery" class="stack"></div>
+          </section>
+        </div>
+      </div>
+      </div>
+      <aside id="proFriends" class="frcol" aria-labelledby="h-profr">
+        <div class="frhead"><h2 id="h-profr" class="ph">Friends you play with</h2><small>This season, most games first</small>
+          <button id="proFrFold" class="btn small frfold" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div>
+        <div id="frInvBox" class="frinv" hidden></div>
+        <p id="proFrNote" class="hint" role="status" hidden></p>
+        <ul id="proFrList" class="frlist" aria-labelledby="h-profr"></ul>
+      </aside>
+    </section>
+
+    <section class="view" data-view="squad" aria-label="Squad" hidden>
+      <section id="sqCoachBox" class="panel" aria-labelledby="h-sqcoach" hidden><h2 id="h-sqcoach" class="ph">Squad goal this week</h2><div id="sqCoach"></div></section>
+      <section class="panel" aria-labelledby="h-sqc">
+        <div class="tophead"><h1 id="h-sqc" class="title sqtitle">Squad <small id="sqCount"></small> <span id="sqWord"></span></h1><button id="sqPlan" class="btn primary" type="button" hidden>Plan it on the draft board</button></div>
+        <p id="sqNote" class="hint" role="status" hidden></p>
+        <div id="sqBestBox" class="stack" hidden>
+          <h2 id="sqBestHead" class="ph">Your best comp</h2>
+          <div id="sqBest" class="sqbest"></div>
+          <div id="sqWhy"></div>
+          <h3 id="sqOtherHead" class="ph">Other comps: click one to show it on top</h3>
+          <div id="sqOthers" class="big"></div>
+        </div>
+      </section>
+      <section id="sqGpBox" class="panel" aria-labelledby="h-sqgp" hidden><h2 id="h-sqgp" class="ph">Your game plan</h2><div id="sqGp"></div></section>
+      <section class="panel" aria-labelledby="h-sqin">
+        <h2 id="h-sqin" class="ph">Who’s in</h2>
+        <ul id="sqList" class="plain sqlist"></ul>
+        <div id="sqAdd" class="sqaddrow" hidden><small>Add a friend: Friends you play with, most games first</small><div id="sqAddFaces" class="sqaddfaces"></div></div>
+      </section>
+    </section>
+
+    <section class="view" data-view="voice" aria-label="Rooms">
+      <div id="joinView" class="join">
+        <header class="pagehead">
+          <div><h1 class="title">Rooms</h1><p class="sub">Hang out with friends: talk, share screens and clip. In a League game they get louder as you walk up to them.</p></div>
+          <div class="toolbar">
+          <button id="createBtn" class="btn primary" type="button">Create room</button>
+          <form id="joinForm" class="codeform" aria-label="Have a code?">
+            <input id="code" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Code" aria-label="Room code">
+            <button id="joinBtn" class="btn">Join</button>
+            <input id="key" class="key" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Password" aria-label="Room password" hidden>
+          </form>
+          </div>
+        </header>
+          <section id="openRoomsBox" class="panel" aria-label="Open voice rooms">
+            <h2 class="ph">Open voice rooms</h2>
+            <p id="openRoomsNote" class="hint">Looking for rooms…</p>
+            <div class="toolbar"><label class="field">Find a room <input id="openRoomsSearch" type="search" autocomplete="off" placeholder="Code, players, or status" aria-label="Find an open room"></label><button id="refreshOpenRooms" class="btn small" type="button">Refresh</button></div>
+            <div id="openRooms" class="stack"></div>
+          </section>
+          <a id="appLink" class="btn browser-only pc-only" hidden>Open this room in the desktop app</a>
+          <p id="autoNote" class="hint client-only">Or just start a game: you join your game's room by itself.</p>
+          <p class="hint browser-only pc-only">On Windows? <a href="Premade-Setup.exe" download>Get the desktop app</a> for the in-game overlay, push to talk and League's own game data.</p>
+      </div>
+
+      <div id="roomView" hidden>
+        <div class="view">
+          <header class="roomhead pagehead">
+            <div class="roomid">
+              <span class="eyebrow">Room <button class="tip" type="button" popovertarget="t-code" aria-label="About the room code">?</button></span>
+              <h1 id="roomName" class="code"></h1>
+              <p id="lockNote" class="hint" hidden></p>
+            </div>
+            <div class="toolbar"><span id="roomLink" class="tag" data-t="close"></span><button id="lolBtn" class="btn small" type="button" aria-pressed="false">League mode: Off</button><span id="lolNote" class="hint" hidden>The host picks</span><button class="tip" type="button" popovertarget="t-league" aria-label="About League mode">?</button></div>
+          </header>
+          <p id="phase" class="phase" role="status"></p>
+          <p class="hint phone-only">Your screen stays on while you’re in a room, as a phone that locks itself can stop your voice.</p>
+          <p id="connectionStatus" class="hint" role="status" hidden></p>
+          <div class="roomgrid">
+            <div class="stack roommain">
+              <section id="roomScreens" class="panel" aria-labelledby="h-screens" hidden>
+                <h2 id="h-screens" class="ph">Screens <button id="sideBtn" class="btn small" type="button" hidden>Side by side</button></h2>
+                <div id="screenGrid" class="screengrid"></div>
+              </section>
+              <section id="roomWatch" class="panel" aria-labelledby="h-watch" hidden>
+                <h2 id="h-watch" class="ph">Watch together</h2>
+                <div id="wtJoinBox" class="wtjoin"><p id="wtJoinText"></p><button id="wtJoin" class="btn" type="button">Join</button></div>
+                <div id="wtSlot" hidden></div>
+                <div><b id="wtTitle"></b><p id="wtWho" class="hint" role="status"></p><p id="wtNote" class="hint" role="status"></p></div>
+                <div class="toolbar"><button id="wtFind" class="btn small" type="button">Find a video</button><button id="wtLeave" class="btn small" type="button">Stop watching</button><button id="wtEnd" class="btn small" type="button">End for everyone</button><a class="hint" href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a></div>
+                <h3 class="ph">Up next</h3>
+                <ol id="wtQueue" class="plain wtq" data-empty="A video picked while one plays waits here."></ol>
+              </section>
+              <section id="roomChat" class="panel" aria-labelledby="h-chat" hidden><!-- off since What's new 152: Rayan doesn't use it; the code and kept chat stay -->
+                <h2 id="h-chat" class="ph">Chat</h2>
+                <div class="chattools"><input id="chatFind" class="chatfind" type="search" autocomplete="off" placeholder="Search the chat" aria-label="Search the room chat"> <button id="chatFilesBtn" class="btn small" type="button" aria-pressed="false">Files</button></div>
+                <div id="chatPins" class="chatpins" hidden></div>
+                <ul id="chatFiles" class="plain chatfiles" hidden></ul>
+                <ol id="chatLog" class="chatlog roomchat" data-empty="No messages yet. Send pictures, videos and files with + or by pasting or dropping them here; @ mentions someone."></ol>
+                <p id="chatTyping" class="hint" aria-live="polite"></p>
+                <p id="chatBar" class="chatbar" hidden><span id="chatBarText"></span> <button id="chatBarX" class="btn small" type="button">Cancel</button></p>
+                <div id="chatPick" class="chatpick"></div>
+                <form id="chatForm" class="chatform roomform"><button id="chatAttach" class="btn" type="button" title="Send a picture, video or file (any size)" aria-label="Send a picture, video or file">+</button><input id="chatFile" type="file" multiple hidden><input id="chatText" maxlength="1000" autocomplete="off" placeholder="Message everyone in the room. @ to mention" aria-label="Message"><button class="btn">Send</button></form>
+              </section>
+              <section id="roomGames" class="panel" aria-labelledby="h-games">
+                <h2 id="h-games" class="ph">Games <span id="chWatch" class="hint"></span><span id="lcWatch" class="hint" hidden></span><button id="chSound" class="btn small chsnd" type="button" aria-pressed="true" title="Game sounds" aria-label="Game sounds">🔊</button></h2>
+                <div id="gamePick" class="chseg" role="group" aria-label="Game"><button type="button" data-g="chess" aria-pressed="true">Chess</button><button type="button" data-g="lc" aria-pressed="false">Last Card</button></div>
+                <div id="chBox" class="chgrid">
+                <div id="chIdle" class="chgrid">
+                  <p class="hint">Play chess with someone in this room. Everyone else can watch.</p>
+                  <div class="toolbar chopts">
+                    <label class="field">Play with <select id="chWho"></select></label>
+                    <div class="field">Mode <div id="chMode" class="chseg" role="group" aria-label="Mode"><button type="button" data-mode="normal" aria-pressed="true">Normal</button><button type="button" data-mode="cards" aria-pressed="false">Card Chess</button></div></div>
+                    <label class="field">Clock <select id="chClock"><option value="0">No clock</option><option value="3">3 min each</option><option value="5">5 min each</option><option value="10">10 min each</option></select></label>
+                    <button id="chPlay" class="btn" type="button">Play</button>
+                  </div>
+                  <details class="chrules">
+                    <summary>How Card Chess works</summary>
+                    <ul id="chRuleList" class="chrulelist"></ul>
+                    <p class="chrulenote">One shared deck of 50 cards: in 4 colors, 0, 1, 1, 2, 2, 3, 3, Skip, Reverse and +2, plus 2 each of Wild, Wild +4, Swap, Freeze and Shield. The colors are only for looks. Don’t use skips a Swap, Freeze or Shield, and you flip again. When the deck runs out, the played cards are shuffled back in.</p>
+                  </details>
+                </div>
+                <div id="chGame" class="chgrid" hidden>
+                  <div class="chhead"><h3 id="chTitle">Chess</h3><span id="chModeTag" class="chpill"></span><span id="chClockTag" class="chpill"></span></div>
+                  <p id="chStatus" class="chstatus" role="status"></p>
+                  <div class="chess">
+                    <div class="chtop"><div id="chTopSeat" class="chseat"><span class="chswatch"></span><span class="chnm"></span><span class="chclock"></span></div><div id="chTopTaken" class="chtaken" aria-label="Pieces they took"></div></div>
+                    <div class="chboardbox">
+                      <div id="chBoard" class="chboard" role="group" aria-label="Chess board"></div>
+                      <div id="chPromo" class="chover" hidden><span>Turn the pawn into</span><div id="chPromoBtns" class="chpromo"></div></div>
+                      <div id="chResult" class="chover" hidden><b id="chResTitle"></b><span id="chResWhy"></span><div class="toolbar"><button id="chRematch" class="btn" type="button">Rematch</button><button id="chClose" class="btn" type="button">Close</button></div></div>
+                    </div>
+                    <div class="chbot"><div id="chBotTaken" class="chtaken" aria-label="Pieces you took"></div><div id="chBotSeat" class="chseat"><span class="chswatch"></span><span class="chnm"></span><span class="chclock"></span></div></div>
+                    <div class="chmid">
+                      <div id="chZone" class="chzone" hidden>
+                        <div class="chdeckrow">
+                          <button id="chFlip" class="chdeck" type="button"><span>Flip a card</span><small id="chDeckN"></small></button>
+                          <div id="chCard" class="chcard chempty">No card yet</div>
+                        </div>
+                        <p id="chSay" class="chsay" aria-live="polite"></p>
+                        <div id="chWild" class="toolbar" hidden><button class="btn small" type="button" data-n="1">1 move</button><button class="btn small" type="button" data-n="2">2 moves</button><button class="btn small" type="button" data-n="3">3 moves</button></div>
+                        <div id="chBackBox" class="chchips" hidden></div>
+                        <div><button id="chEnd" class="btn small" type="button" hidden>End turn</button><button id="chSkipCard" class="btn small" type="button" hidden>Don’t use</button></div>
+                      </div>
+                      <div id="chOffer" class="choffer" hidden><span></span><div class="toolbar"><button id="chYes" class="btn small primary" type="button">Accept</button><button id="chNo" class="btn small" type="button">No thanks</button></div></div>
+                      <div id="chActs" class="toolbar"><button id="chDraw" class="btn small" type="button">Offer draw</button><button id="chResign" class="btn small" type="button">Resign</button></div>
+                      <p id="chWatchNote" class="hint" hidden></p>
+                    </div>
+                  </div>
+                </div>
+                </div>
+                <div id="lcBox" class="chgrid" hidden>
+                  <div id="lcIdle" class="chgrid">
+                    <p class="hint">Play Last Card with your room: 2 to 10 players, 30 seconds a turn. Anyone you leave out watches.</p>
+                    <div class="field">Who plays<div id="lcWho" class="lcpick"></div></div>
+                    <div class="toolbar"><button id="lcPlay" class="btn" type="button">Play</button></div>
+                    <details class="chrules">
+                      <summary>How Last Card works</summary>
+                      <ul id="lcRules" class="chrulelist"></ul>
+                      <p class="chrulenote">114 cards. In red, yellow, green and blue: one 0, two each of 1 to 9, Skip, Reverse and +2. Plus 4 Wild, 4 Wild +4, and 2 each of Swap, Freeze and Shield. When the deck runs out, the played cards are shuffled back in.</p>
+                    </details>
+                  </div>
+                  <div id="lcGame" class="chgrid" hidden>
+                    <div class="chhead"><h3>Last Card</h3><span id="lcN" class="chpill"></span><span class="chpill">30 s a turn</span></div>
+                    <p id="lcStatusBox" class="chstatus lcstatus" role="status"><span id="lcStatus"></span><span id="lcSecs" class="lcsecs"></span></p>
+                    <div id="lcTable" class="lctable">
+                      <ul id="lcSeats" class="lcseats" aria-label="Players around the table"></ul>
+                      <div class="lcmid">
+                        <svg id="lcRing" class="lcring" viewBox="0 0 200 200" aria-hidden="true"><defs><marker id="lcArrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs><g><path d="M17.3 69.9A88 88 0 0 1 182.7 69.9"/><path d="M182.7 130.1A88 88 0 0 1 17.3 130.1"/></g></svg>
+                        <button id="lcDeck" class="lcdeck" type="button" aria-label="Draw a card"><small id="lcDeckN"></small></button>
+                        <div id="lcPileBox" class="lcpilebox"><div id="lcPile" class="lcpile"></div><span id="lcStack" class="lcstack" hidden></span></div>
+                        <span id="lcColor" class="lccolor"></span>
+                      </div>
+                      <div id="lcChoice" class="lcchoice" hidden><span id="lcChoiceT"></span><div id="lcChoiceBtns" class="toolbar"></div></div>
+                    </div>
+                    <div class="lcinfo"><span id="lcDir" class="lcdir"></span><ol id="lcLog" class="lclog" aria-live="polite"></ol></div>
+                    <div id="lcHandBox" class="lchandbox">
+                      <div class="lchandhead">
+                        <b>Your cards</b>
+                        <div class="toolbar">
+                          <button id="lcDraw" class="btn small" type="button">Draw a card</button>
+                          <button id="lcKeep" class="btn small" type="button" hidden>Keep it</button>
+                          <button id="lcLast" class="btn small lclast" type="button" aria-pressed="false" hidden>Last card!</button>
+                          <button id="lcCatch" class="btn small lccatch" type="button" hidden></button>
+                        </div>
+                      </div>
+                      <div id="lcHand" class="lchand" role="group" aria-label="Your cards"></div>
+                    </div>
+                    <p id="lcWatchNote" class="hint" hidden></p>
+                    <div id="lcEnd" class="lcend" hidden>
+                      <b>Places</b>
+                      <ol id="lcPlaces" class="lcplaces"></ol>
+                      <div class="toolbar"><button id="lcRematch" class="btn" type="button">Rematch</button><button id="lcClose" class="btn" type="button">Close</button></div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+              <details id="histBox" class="panel" hidden><!-- off since What's new 152, like the chat -->
+                <summary id="h-hist" class="ph">Past sessions</summary>
+                <p class="hint">Every voice room you’re in, who was there and its chat with the pictures and videos, kept on this computer for 30 days, then deleted.</p>
+                <label class="check"><input id="optHistory" type="checkbox"> Keep my voice sessions and their chat</label>
+                <input id="histFind" class="chatfind" type="search" autocomplete="off" placeholder="Search past chats" aria-label="Search past sessions' chat">
+                <ul id="histHits" class="plain hist"></ul>
+                <ul id="histRows" class="plain hist"></ul>
+                <p id="histNote" class="hint"></p>
+              </details>
+            </div>
+            <section id="curRoom" class="panel" aria-labelledby="h-cur">
+              <h2 id="h-cur" class="ph">Current room <output id="roomClock" class="roomclock">0:00</output></h2>
+              <div class="curcode"><span class="hint">Room code</span><b id="curCode"></b></div>
+              <div class="curbtns">
+                <button id="copyBtn" class="btn" type="button">Copy invite link</button>
+                <span class="curlock"><button id="lockBtn" class="btn" type="button" hidden>Hide room</button><button class="tip" type="button" popovertarget="t-lock" aria-label="About hiding the room">?</button></span>
+                <button id="generalShareBtn" class="btn primary pc-only" type="button">Share screen or app</button>
+                <button id="wtBtn" class="btn" type="button">Watch together</button>
+                <button id="leaveBtn" class="btn leave" type="button">Leave</button>
+              </div>
+              <div id="hideBox" class="cursets" hidden>
+                <h3 class="ph">Who can see it</h3>
+                <p id="hideNote" class="hint"></p>
+                <div id="hideList" class="stack"></div>
+              </div>
+              <div id="roomDps" class="cursets client-only" hidden>
+                <h3 class="ph">Aion 2 DPS</h3>
+                <iframe id="roomDpsFrame" class="roomdps" title="Aion 2 DPS meter"></iframe>
+              </div>
+              <div class="cursets pc-only">
+                <h3 class="ph">Screen share</h3>
+                <label class="check"><input id="optRoomScreen" type="checkbox"> Let the room watch my screen while I share it <button class="tip" type="button" popovertarget="t-screens" aria-label="About screens in the room">?</button></label>
+                <label class="check"><input id="optRoomSound" type="checkbox"> Share my screen’s sound with the room</label>
+                <label class="check"><input id="optShareFilter" type="checkbox"> Discord filter on my screen’s sound</label>
+                <label class="check"><input id="optLetPoint" type="checkbox"> Let people watching my screen point and draw on it</label>
+                <p id="roomSoundState" class="hint" role="status">Screen audio is on by default. With the Discord filter on, the Windows app leaves out Premade’s own voices (so friends don’t hear themselves) and the Discord desktop app, and keeps game audio. Discord in a browser can still be included.</p>
+                <button id="changeShareBtn" class="btn small" type="button" hidden>Change shared screen or audio</button>
+                <div class="setrows"><div class="setrow"><b>Screen share quality</b><label class="field"><span class="sr">Screen share quality</span> <select id="optShareQ" class="pillsel"><option value="720">720p</option><option value="1080">1080p</option><option value="1440">1440p</option></select></label></div><div class="setrow"><b>Frame rate</b><label class="field"><span class="sr">Frame rate</span> <select id="optShareFps" class="pillsel"><option value="30">30 fps</option><option value="60">60 fps</option><option value="120">120 fps</option></select></label></div></div>
+              </div>
+            </section>
+            <section id="roomCards" class="panel" aria-labelledby="h-players">
+              <div id="cardBox" class="cardbox">
+                <h2 id="h-players" class="ph">In this room <span class="hint">Ring means talking</span></h2>
+                <ul id="players" class="players"></ul>
+                <p id="empty" class="hint"></p>
+              </div>
+            </section>
+            <div id="roomSide" class="stack">
+              <section class="panel" aria-labelledby="h-rmap">
+                <h2 id="h-rmap" class="ph">Minimap <span id="rangeCount" class="hint"></span></h2>
+                <canvas id="roomMap" width="300" height="300" role="img" aria-label="Live map: each player's champion and your hearing range"></canvas>
+                <h3 class="ph">In hearing range</h3>
+                <ul id="inRange" class="plain inrange" data-empty="Nobody close enough to hear."></ul>
+              </section>
+              <section class="panel" aria-labelledby="h-rmic">
+                <h2 id="h-rmic" class="ph">Your mic</h2>
+                <p id="roomMicName" class="hint"></p>
+                <meter id="roomMicLevel" min="0" max="1" value="0" aria-label="Your mic level"></meter>
+              </section>
+            </div>
+            <div id="roomBar" class="roombar pc-only">
+              <kbd id="barPtt"></kbd><span id="barPttText" class="hint"></span>
+              <span id="barNear" class="hint"></span>
+              <button id="clipNowBtn" class="btn client-only" type="button">Clip last 30s</button>
+            </div>
+          </div>
+          <div id="proxRoom" class="view" hidden>
+            <div class="toolbar">
+              <button id="readyBtn" class="btn" type="button">Ready check</button>
+            </div>
+            <div id="modeRow" class="moderow">
+              <label class="field modefield">Game mode <select id="modeSel" class="pillsel cards"><option value="classic" title="Hear whoever’s standing near you. Nothing clever.">Classic</option><option value="legends" title="Voices change with Baron, souls, sprees and Aces.">Legends</option><option value="immersive" title="Hollow while dead, watery in the river.">Immersive</option><option value="gibberish" title="The other team comes out scrambled.">Gibberish</option><option value="swap" title="Your voice lands on someone else’s champion.">Voice swap</option><option value="showdown" title="Only the two of you while you’re trading blows.">Showdown</option><option value="chaos" title="Legends, Immersive and Gibberish at once.">Chaos</option></select></label>
+              <button class="tip" type="button" popovertarget="t-mode" aria-label="About game modes">?</button>
+              <span id="swapOpts" class="moderow" hidden>
+                <label class="field">Swap with <select id="swapWith" class="pillsel"><option value="any">Anyone</option><option value="team">Own team only</option><option value="other">Other team only</option></select></label>
+                <label class="field">Reshuffle <select id="swapEvery" class="pillsel"><option value="1">Every minute</option><option value="2">Every 2 minutes</option><option value="3">Every 3 minutes</option><option value="4">Every 4 minutes</option><option value="5">Every 5 minutes</option></select></label>
+                <label class="check"><input id="swapDeaths" type="checkbox"> And when someone dies</label>
+                <label class="check"><input id="swapPitch" type="checkbox"> Disguise voices</label>
+              </span>
+              <p id="modeNote" class="hint"></p>
+            </div>
+            <div id="guessBox" class="stack" hidden>
+              <p class="hint">Guess the voice: who’s really talking from each spot? Each right guess is a point at the reveal.</p>
+              <div id="guessRows" class="moderow"></div>
+            </div>
+            <section id="readyBox" class="panel" aria-labelledby="h-ready" hidden>
+              <h2 id="h-ready" class="ph">Ready check</h2>
+              <div class="tablewrap"><table class="ready"><thead><tr><th>Player</th><th>Mic</th><th>Screen</th><th>Minimap</th><th>App</th><th>League window</th></tr></thead><tbody id="readyRows"></tbody></table></div>
+              <div><button id="readyClose" class="btn small" type="button">Close</button></div>
+            </section>
+            <div class="dash">
+              <div id="roomMap">
+                <div id="mapBox" class="mapbox">
+                  <canvas id="map" width="600" height="600" role="img" aria-label="Live map: each player's champion, your hearing range as a gold ring around you, and a glow on whoever is talking"></canvas>
+                  <p id="offmap" class="hint"></p>
+                  <p id="hearMe" class="hint" role="status"></p>
+                </div>
+              </div>
+              <div class="stack">
+                <section class="panel" aria-labelledby="h-status">
+                  <h2 id="h-status" class="ph">League status <button class="tip" type="button" popovertarget="t-status" aria-label="About League status">?</button></h2>
+                  <div class="tablewrap"><table class="ready"><tbody id="statusRows"></tbody></table></div>
+                </section>
+                <section id="goalBox" class="panel" aria-labelledby="h-goals" hidden>
+                  <h2 id="h-goals" class="ph">Goal board <button class="tip" type="button" popovertarget="t-goals" aria-label="About the goal board">?</button></h2>
+                  <ul id="goalRows" class="plain goals"></ul>
+                  <p id="goalNote" class="hint"></p>
+                </section>
+              </div>
+            </div>
+            <section class="panel" aria-labelledby="h-games">
+              <h2 id="h-games" class="ph">Room games <button class="tip" type="button" popovertarget="t-games" aria-label="About room games">?</button></h2>
+              <div class="toolbar">
+                <button id="teamsBtn" class="btn" type="button">Balance teams</button>
+                <button id="rolesBtn" class="btn" type="button">Role roulette</button>
+                <button id="bestBtn" class="btn" type="button">Best roles</button>
+                <button id="draftBtn" class="btn" type="button">Mock draft</button>
+                <button id="mvpBtn" class="btn" type="button">MVP vote</button>
+                <button id="fsBtn" class="btn" type="button">Fearless series</button>
+              </div>
+              <p id="gamesNote" class="hint"></p>
+              <div id="fsBox" class="stack" hidden>
+                <p id="fsHead" class="phase"></p>
+                <div id="fsUsed" class="fsused"></div>
+              </div>
+              <div id="teamsBox" class="duo" hidden></div>
+              <div id="rolesBox" class="stack" hidden>
+                <p id="rolesMine" class="phase"></p>
+                <ul id="rolesList" class="plain"></ul>
+                <div><button id="rolesSet" class="btn small" type="button" hidden>Set it in League’s lobby</button></div>
+              </div>
+              <div id="draftBox" class="stack" hidden>
+                <p id="draftHead" class="phase"></p>
+                <div id="draftBoard" class="duo"></div>
+                <div id="draftPicker" class="stack">
+                  <label class="field">Find a champion <input id="draftFind" autocomplete="off" spellcheck="false"></label>
+                  <div id="mdHelp" class="mdhelp" hidden>
+                    <h3 id="mdHead" class="ph"></h3>
+                    <div id="mdRoles" class="tabs" role="tablist" aria-label="Role to rank champions for"><button class="tab" type="button" role="tab" data-role="TOP">Top</button><button class="tab" type="button" role="tab" data-role="JUNGLE">Jungle</button><button class="tab" type="button" role="tab" data-role="MIDDLE">Middle</button><button class="tab" type="button" role="tab" data-role="BOTTOM">Bottom</button><button class="tab" type="button" role="tab" data-role="UTILITY">Support</button></div>
+                    <div id="mdRows" class="big"></div>
+                    <p id="mdNote" class="hint"></p>
+                  </div>
+                  <div id="draftGrid" class="champgrid mdgrid"></div>
+                </div>
+                <div class="toolbar"><button id="draftAgain" class="btn small" type="button" hidden>Draft again</button><button id="draftStop" class="btn small" type="button">Close</button></div>
+              </div>
+              <div id="mvpBox" class="stack" hidden>
+                <p id="mvpHead" class="phase"></p>
+                <div id="mvpOpts" class="quizopts"></div>
+                <div><button id="mvpClose" class="btn small" type="button" hidden>Close</button></div>
+              </div>
+              <div id="awardsBox" class="stack" hidden>
+                <h3 class="ph">Last game’s awards</h3>
+                <ul id="awardsList" class="awards"></ul>
+              </div>
+            </section>
+            <section class="panel" aria-labelledby="h-customs">
+              <h2 id="h-customs" class="ph">Customs <button class="tip" type="button" popovertarget="t-customs" aria-label="About customs">?</button></h2>
+              <h3 class="ph">Inhouse ladder</h3>
+              <ol id="ladderList" class="plain"></ol>
+            </section>
+            <section class="panel pc-only" aria-labelledby="h-track">
+              <h2 id="h-track" class="ph">Your tracking <button class="tip" type="button" popovertarget="t-track" aria-label="About tracking">?</button></h2>
+              <div class="me">
+                <canvas id="mini" width="280" height="280" hidden aria-label="Your minimap. The gold circle is where the page thinks your champion is."></canvas>
+                <div class="me-text">
+                  <p id="me"></p>
+                  <div class="toolbar"><button id="shareBtn" class="btn primary" type="button">Share League screen</button></div>
+                  <div class="facerow">
+                    <canvas id="face" width="128" height="128" hidden aria-label="Close-up of the champion icon the page follows as you."></canvas>
+                    <button id="relearnBtn" class="btn" type="button" hidden>Not my champion</button>
+                  </div>
+                  <form id="pickForm" class="pick" hidden>
+                    <label>Or tell it your champion <input id="champ" list="champs" autocomplete="off" spellcheck="false" placeholder="Champion name"></label>
+                    <button class="btn" type="submit">Find me</button>
+                    <datalist id="champs"></datalist><datalist id="itemList"></datalist>
+                  </form>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" data-view="pregame" aria-label="Pregame" hidden>
+      <p id="preNote" class="phase" role="status"></p>
+      <p id="winFix" class="hint" hidden>League is in Fullscreen, so the overlay can’t show over it. <button id="winFixBtn" class="btn small" type="button">Switch to Borderless</button></p>
+      <div id="uxFix" class="uxfix" hidden><button id="uxFixBtn" class="btn small" type="button">League’s window stuck? Fix it</button><p id="uxFixNote" class="hint" role="status"></p></div>
+      <section id="queueBox" class="panel" aria-labelledby="h-queue" hidden>
+        <h2 id="h-queue" class="ph">Queue</h2>
+        <p id="queueState" role="status"></p>
+        <div id="lobbyBar" class="pick" hidden>
+          <label>Game <select id="queuePick"></select></label>
+          <label id="pos1Label">Main role <select id="pos1"></select></label>
+          <label id="pos2Label">Second role <select id="pos2"></select></label>
+        </div>
+        <div class="toolbar"><button id="queueBtn" class="btn primary" type="button">Find match</button><button id="practiceBtn" class="btn" type="button">Practice Tool</button><button id="lobbyLeave" class="btn" type="button" hidden>Leave lobby</button></div>
+        <p id="lobbyNote" class="hint" hidden>Update the app (1.11) to pick the game and your roles and invite friends here.</p>
+        <div id="inviteBox" hidden>
+          <div class="tophead"><h3 class="ph">Invite friends</h3><button id="sqInvite" class="btn small" type="button" hidden></button></div>
+          <p id="friendNote" class="hint" role="status"></p>
+          <div class="tablewrap"><table class="ready"><tbody id="friendRows"></tbody></table></div>
+        </div>
+      </section>
+      <section id="rcBox" class="panel" aria-labelledby="h-rc" hidden>
+        <h2 id="h-rc" class="ph">Match found</h2>
+        <p id="rcState" role="status"></p>
+        <div class="toolbar"><button id="acceptBtn" class="btn primary huge" type="button">Accept</button><button id="declineBtn" class="btn" type="button">Decline</button></div>
+      </section>
+      <section id="csBox" class="panel" aria-label="Champ select" hidden>
+        <p id="csTurn" class="sr" data-game="1" role="status"></p>
+        <p id="csVerdict" class="csverdict" role="status" hidden></p>
+        <p id="fsLine" class="phase" hidden></p>
+        <div id="csSq" class="cssq" hidden></div>
+        <div id="csPlan" class="csplanbox" hidden></div>
+        <div class="cscols">
+        <div class="cscol csus"><h3 class="ph">Your team</h3>
+        <p class="hint">Click one for everything about them.</p>
+        <ul id="csRows" class="plain csteam"></ul>
+        </div>
+        <div class="cscol csmid">
+        <div id="csTabs" class="tabs" role="tablist" aria-label="Champ select tools"><button class="tab" type="button" role="tab" data-cs="picks">Picks</button><button class="tab" type="button" role="tab" data-cs="runes">Runes</button><button class="tab" type="button" role="tab" data-cs="spells">Spells</button><button class="tab" type="button" role="tab" data-cs="skins">Skins</button><button class="tab" type="button" role="tab" data-cs="build">Build</button><button class="tab" type="button" role="tab" data-cs="tips">Tips</button></div>
+        <div class="cstab" data-cs="picks" role="tabpanel">
+        <h3 id="benchHead" class="ph" hidden>Bench picks for you</h3>
+        <div id="bench" class="picks" hidden></div>
+        <div class="toolbar"><button id="rerollBtn" class="btn small" type="button" hidden>Reroll</button></div>
+        <p id="advWait" class="hint" role="status" hidden></p>
+        <div id="advBox" class="dtop">
+        <div id="dTop" class="dtop" hidden>
+          <div class="tophead"><h3 id="dTopHead" class="ph">Top 3</h3><label id="dBotBox" class="check" hidden><input id="dBot" type="checkbox"><span>Bot lane first</span></label></div>
+          <p id="dBotNote" class="hint" hidden></p>
+          <div id="dMu" class="mu" hidden></div>
+          <p id="dSub" class="sub" hidden></p>
+          <div id="dTopRows" class="big"></div>
+        </div>
+        <div id="draft" class="draft" hidden>
+          <div class="dside"><span class="ph">Your team</span><b id="dUsScore" class="dsc"></b></div>
+          <div id="dUs" class="dslots"></div>
+          <div class="dside"><span class="ph">Rank for <button class="tip" type="button" popovertarget="t-draft" aria-label="About the draft">?</button></span></div>
+          <div id="dRoles" class="dslots droles tabs" role="tablist" aria-label="Role to rank champions for"><button class="tab" type="button" role="tab" data-role="TOP">Top</button><button class="tab" type="button" role="tab" data-role="JUNGLE">Jungle</button><button class="tab" type="button" role="tab" data-role="MIDDLE">Middle</button><button class="tab" type="button" role="tab" data-role="BOTTOM">Bottom</button><button class="tab" type="button" role="tab" data-role="UTILITY">Support</button></div>
+          <div class="dside"><span class="ph">Their team</span><b id="dThemScore" class="dsc"></b></div>
+          <div id="dThem" class="dslots"></div>
+        </div>
+        <div id="dPool" class="dpool" hidden>
+          <div class="dbar"><div id="dModes" class="tabs" role="tablist" aria-label="Rank by"><button class="tab" type="button" role="tab" data-mode="balanced">Balanced</button><button class="tab" type="button" role="tab" data-mode="matchups">Matchups</button></div>
+            <input id="dFind" type="search" autocomplete="off" spellcheck="false" placeholder="Type to search" aria-label="Find a champion"></div>
+          <p id="dNote" class="hint" role="status"></p>
+          <div id="dGrid" class="dgrid"></div>
+        </div>
+        </div>
+        <h3 id="bansHead" class="ph" hidden>Bans for you</h3>
+        <div id="bans" class="picks" hidden></div>
+        <h3 id="picksHead" class="ph">Best picks for you</h3>
+        <div id="picks" class="picks"></div>
+        <h3 id="csBansHead" class="ph" hidden>Banned</h3>
+        <div id="csBans" class="csbans" hidden></div>
+        <div id="mixBox" class="mic" hidden><div class="mixbar" aria-hidden="true"><span id="mixAd"></span><span id="mixAp"></span></div><p id="mixNote" class="hint"></p></div>
+        </div>
+        <div class="cstab rt" data-cs="runes" role="tabpanel" hidden>
+        <p id="csRunesNote" class="hint" role="status" hidden></p>
+        <section id="ruVs" class="rugrp" aria-label="Pages against their laner" hidden><div class="ruhead"><h3 id="ruVsHead"></h3><div id="ruFaces" class="rufaces" role="group" aria-label="Their laner"></div></div><p id="ruVsNote" class="runote"></p><div id="ruVsList" class="rugrp"></div></section>
+        <section id="ruFor" class="rugrp" aria-label="Pages for your champion" hidden><div class="ruhead"><h3 id="ruForHead"></h3></div><div id="ruForList" class="rugrp"></div></section>
+        <section id="ruMine" class="rugrp" aria-label="Your saved pages" hidden><div class="ruhead"><h3>Your pages</h3></div><div id="ruMineList" class="rugrp"></div></section>
+        <section id="csRunes" class="rubuild" aria-label="Edit runes">
+          <div class="rubh"><h3>Edit runes</h3><p id="csDirty" hidden>Not saved yet</p></div>
+          <div id="csEditor" class="rucols"></div>
+          <div class="rusave"><label class="rufield">Page name<input id="csPageName" type="text" maxlength="25" autocomplete="off" spellcheck="false"></label><button id="csPageSave" class="btn primary" type="button">Save</button><button id="csPageNew" class="btn" type="button">Save as a new page</button></div>
+        </section>
+        </div>
+        <div class="cstab" data-cs="spells" role="tabpanel" hidden>
+        <div class="csslots"><button id="csSlotD" class="csslot" type="button"></button><button id="csSlotF" class="csslot" type="button"></button></div>
+        <p class="hint">Pick D or F, then the spell for it. A spell that’s on the other key swaps over, like in League.</p>
+        <div id="csSpellGrid" class="csspells"></div>
+        <p id="csSpellsNote" class="hint" role="status"></p>
+        </div>
+        <div class="cstab" data-cs="skins" role="tabpanel" hidden>
+        <p id="csSkinsNote" class="hint" role="status"></p>
+        <div id="csSkinGrid" class="csskins"></div>
+        <div id="csChromas" class="cschromas"></div>
+        <div class="toolbar"><button id="csSkinRandom" class="btn small" type="button">Random skin</button><button id="csSkinFav" class="btn small" type="button" aria-pressed="false">Make it my favorite</button></div>
+        <p id="csFavNote" class="hint"></p>
+        </div>
+        <div class="cstab" data-cs="build" role="tabpanel" hidden>
+        <p id="buildNote" class="hint" role="status"></p>
+        <div id="csBuild" class="buildbox" hidden><h3 class="ph"></h3><p class="hint bwhy"></p><ol class="blist"></ol><form class="pick badd"><label>Add an item <input list="itemList" autocomplete="off" spellcheck="false" placeholder="Item name"></label><button class="btn small" type="submit">Add</button><button class="btn small breset" type="button" hidden>Back to Premade’s build</button></form></div>
+        <p id="skillNote" class="hint"></p>
+        </div>
+        <div class="cstab" data-cs="tips" role="tabpanel" hidden>
+        <p id="topNote" class="hint"></p>
+        <div id="csTips" class="tipsbox" hidden><h3 class="ph"></h3><ul></ul></div>
+        <div id="csNotes" class="notes"><p class="notehint hint"></p><div class="notelist"></div><details class="noteedit"><summary>Write a matchup note</summary><form class="noteform pick"><label>Against <input list="champs" autocomplete="off" spellcheck="false" placeholder="Champion name"></label><label>Note <textarea rows="3" maxlength="500"></textarea></label><button class="btn small" type="submit">Save the note</button></form></details></div>
+        </div>
+        </div>
+        <div class="cscol csthem"><h3 class="ph">Enemy team</h3>
+        <p class="hint">Click one to see their abilities.</p>
+        <ul id="csThem" class="plain csthemlist"></ul>
+        <section id="csSheet" class="cssheet" aria-labelledby="h-sheet" hidden><h3 id="h-sheet" class="ph"></h3><ul class="plain"></ul><h3 class="ph">Riot’s tips against them</h3><ul class="cssheettips"></ul></section>
+        </div>
+        </div>
+        <div class="csbar">
+        <button id="dodgeBtn" class="btn" type="button" title="Leave champ select without closing League. League counts it as a dodge: you lose LP and wait before you can queue again.">Dodge</button>
+        <form id="champForm" class="pick">
+          <label><span class="sr">Any champion</span><input id="anyChamp" list="champs" autocomplete="off" spellcheck="false" placeholder="Any champion"></label>
+          <button id="hoverBtn" class="btn" type="submit">Hover</button>
+          <button id="pickLock" class="btn primary" type="button">Lock in</button>
+        </form>
+        </div>
+      </section>
+      <section id="clashBox" class="panel" aria-labelledby="h-clash" hidden>
+        <h2 id="h-clash" class="ph">Clash</h2>
+        <p id="clashNote" role="status"></p>
+        <div class="tablewrap"><table class="ready scout"><thead><tr><th>Their team</th><th>Rank</th><th>Last 20 games</th><th>Tags</th></tr></thead><tbody id="clashRows"></tbody></table></div>
+      </section>
+      <section id="tdBox" class="panel" aria-labelledby="h-try" hidden>
+        <div class="tophead"><h2 id="h-try" class="ph">Draft board <button class="tip" type="button" popovertarget="t-try" aria-label="About the draft board">?</button></h2><div class="toolbar"><button id="tdSqBtn" class="btn small" type="button" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.7-3.6 3.3-5.5 6.5-5.5s5.8 1.9 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/></svg>Squad comp</button><button id="tdClear" class="btn small" type="button">Clear</button></div></div>
+        <div id="tdBans" class="bansrow"></div>
+        <div class="board">
+          <div class="bcol"><h3 class="ph">Your team <span id="tdUsG"></span></h3><ul id="tdUs" class="plain slots"></ul></div>
+          <div id="tdHelp" class="bmidc"><div id="tdSq" class="sqcomps" hidden></div></div>
+          <div class="bcol"><h3 class="ph">Their team <span id="tdThemG"></span></h3><ul id="tdThem" class="plain slots"></ul></div>
+        </div>
+      </section>
+      <section id="tierBox" class="panel" aria-labelledby="h-tier" hidden>
+        <h2 id="h-tier" class="ph">Tier list <button class="tip" type="button" popovertarget="t-tier" aria-label="About the tier list">?</button></h2>
+        <div class="trow"><div id="tierRoles" class="tabs" role="tablist" aria-label="Role"><button class="tab" type="button" role="tab" data-role="TOP">Top</button><button class="tab" type="button" role="tab" data-role="JUNGLE">Jungle</button><button class="tab" type="button" role="tab" data-role="MIDDLE">Middle</button><button class="tab" type="button" role="tab" data-role="BOTTOM">Bottom</button><button class="tab" type="button" role="tab" data-role="UTILITY">Support</button></div>
+          <label id="tierEloBox" class="mini" hidden>Games from <select id="tierElo"><option value="">Challenger and Grandmaster</option><option value="ed">Emerald and Diamond</option></select></label></div>
+        <p id="tierNote" class="hint" role="status" hidden></p>
+        <div class="tablewrap"><table class="ready tier"><thead><tr><th>Champion</th><th>Tier</th><th>Win rate</th><th>Games</th><th id="tierBan" hidden>Banned</th></tr></thead><tbody id="tierRows"></tbody></table></div>
+        <button id="tierMore" class="btn small" type="button" aria-expanded="false" hidden>See more</button>
+      </section>
+      <section id="lolChatBox" class="panel" aria-labelledby="h-lolchat" hidden>
+        <h2 id="h-lolchat" class="ph">League chat <button class="tip" type="button" popovertarget="t-lolchat" aria-label="About League chat">?</button></h2>
+        <p id="lolChatNote" class="hint" hidden>Update the app (1.15) to read and answer League chat here.</p>
+        <div id="lolChatMain" class="stack">
+          <ul id="lolInv" class="plain"></ul>
+          <div class="toolbar"><div id="lolConvs" class="toolbar"></div><label class="field">Message a friend <select id="lolFriend"></select></label></div>
+          <div id="lolOpen" class="stack" hidden>
+            <h3 id="lolWho" class="ph"></h3>
+            <ol id="lolLog" class="chatlog" data-empty="No messages yet."></ol>
+            <form id="lolForm" class="chatform"><input id="lolText" maxlength="500" autocomplete="off" placeholder="Message" aria-label="Message"><button class="btn">Send</button></form>
+          </div>
+          <label class="check"><input id="optLolStatus" type="checkbox"> Show my Premade room in my League status, so friends can join</label>
+        </div>
+      </section>
+    </section>
+
+    <section class="view" data-view="game" aria-label="Game" hidden>
+      <section id="liveBox" class="panel" aria-label="In game" hidden>
+        <div id="mayBox" class="maybox" hidden></div>
+        <div id="liveItems" class="ibuild" hidden><div class="ibhead"><img class="ibchamp" alt=""><h3 class="ph">Item build</h3><span class="vpills"></span><button class="btn small ibchg" type="button" aria-controls="liveBuild" aria-expanded="false">Change it</button></div><div class="ibrate"></div><div class="ibgrid"></div></div>
+        <div id="liveBuild" class="buildbox" hidden><h3 class="ph"></h3><p class="hint bwhy"></p><ol class="blist"></ol><form class="pick badd"><label>Add an item <input list="itemList" autocomplete="off" spellcheck="false" placeholder="Item name"></label><button class="btn small" type="submit">Add</button><button class="btn small breset" type="button" hidden>Back to Premade’s build</button></form></div>
+        <div class="imore"><div class="ilane"><div id="liveLane" hidden></div><div id="liveNotes" class="notes"><p class="notehint hint"></p><div class="notelist"></div><details class="noteedit"><summary>Write a matchup note</summary><form class="noteform pick"><label>Against <input list="champs" autocomplete="off" spellcheck="false" placeholder="Champion name"></label><label>Note <textarea rows="3" maxlength="500"></textarea></label><button class="btn small" type="submit">Save the note</button></form></details></div></div><div id="liveWin" hidden></div></div>
+        <div id="liveTeams" class="iteams" hidden></div>
+      </section>
+      <section id="comboBox" class="panel" aria-labelledby="h-combo" hidden>
+        <h2 id="h-combo" class="ph">Combo trainer <button class="tip" type="button" popovertarget="t-combo" aria-label="About the combo trainer">?</button></h2>
+        <label class="check"><input id="optCombo" type="checkbox"> Show my key presses in Practice Tool, and time my combos</label>
+        <div class="toolbar"><label class="field">A combo ends after <select id="optComboGap"><option value="0.5">half a second without a key</option><option value="1">1 second without a key</option><option value="2">2 seconds without a key</option></select></label></div>
+        <p id="comboNow" class="phase" role="status"></p>
+        <div class="tablewrap" hidden><table class="ready"><thead><tr><th>Combo</th><th>Best</th><th>Last</th><th>Tries</th></tr></thead><tbody id="comboRows"></tbody></table></div>
+      </section>
+      <section id="jgBox" class="panel" aria-labelledby="h-jg" hidden>
+        <h2 id="h-jg" class="ph">Jungle clear <button class="tip" type="button" popovertarget="t-jg" aria-label="About the jungle clear timer">?</button></h2>
+        <div class="toolbar"><label class="field">Camps in my clear <select id="optJgCamps"><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option></select></label></div>
+        <p id="jgNow" class="phase" role="status"></p>
+        <div class="tablewrap" hidden><table class="ready"><thead><tr><th>Camp</th><th>Done at</th><th>Gold</th><th>Against your best</th></tr></thead><tbody id="jgRows"></tbody></table></div>
+        <ol id="jgList" class="lplist"></ol>
+      </section>
+      <section id="postBox" class="panel" aria-labelledby="h-post" hidden>
+        <h2 id="h-post" class="ph">Your last game <button class="tip" type="button" popovertarget="t-post" aria-label="About your last game">?</button></h2>
+        <p id="postHead" class="phase" role="status"></p>
+        <div id="postBody"></div>
+      </section>
+    </section>
+
+    <section class="view" data-view="stats" aria-label="Stats" hidden>
+      <div class="stop lcu-only">
+        <div class="tabs" role="tablist" aria-label="Stats">
+          <button class="tab" type="button" role="tab" data-tab="you">You</button>
+          <button class="tab" type="button" role="tab" data-tab="champs">Champions</button>
+        </div>
+        <span id="statsWho" class="hint"></span>
+        <div id="statsRange" class="chips" role="tablist" aria-label="Which games">
+          <button class="tab" type="button" role="tab" data-range="season" title="Since the January rank reset">This season</button>
+          <button class="tab" type="button" role="tab" data-range="all">All</button>
+        </div>
+        <button id="recapBtn" class="btn small" type="button">Make my recap</button>
+      </div>
+      <div id="statsLoad" class="loadline lcu-only" hidden><span class="hint"></span><i><b></b></i></div>
+      <p id="statsNone" class="hint lcu-only" hidden>Open League once, or add your Riot ID on Profile, and your games show up here.</p>
+      <div id="recapBox" class="toolbar" hidden><canvas id="recap" width="600" height="800" aria-label="Your season recap"></canvas><a id="recapSave" class="btn small" href="#" download="season-recap.png" hidden>Save the picture</a></div>
+      <section class="panel lcu-only" data-tab="you" aria-labelledby="h-form">
+        <h2 id="h-form" class="ph">Your last 20 games</h2>
+        <div id="form" class="form5"></div>
+      </section>
+      <section class="panel lcu-only" data-tab="you" aria-labelledby="h-wins">
+        <h2 id="h-wins" class="ph">What wins for you</h2>
+        <p id="winsNote" class="hint"></p>
+        <div id="wins" class="wins"></div>
+      </section>
+      <section class="panel lcu-only" data-tab="you" aria-labelledby="h-laneweek" hidden>
+        <h2 id="h-laneweek" class="ph">Your lane this week</h2>
+        <div id="laneWeek" class="laneweek"></div>
+      </section>
+      <section class="panel lcu-only" data-tab="you" aria-labelledby="h-climb">
+        <div class="phbar"><h2 id="h-climb" class="ph">Ranked climb</h2>
+          <div class="toolbar"><div id="lpQueue" class="chips" role="tablist" aria-label="Queue"><button class="tab" type="button" role="tab" data-q="RANKED_SOLO_5x5">Solo/Duo</button><button class="tab" type="button" role="tab" data-q="RANKED_FLEX_SR">Flex</button></div><label class="field">Goal <select id="lpGoal"></select></label></div></div>
+        <div class="climb">
+          <svg id="lpChart" class="chart" viewBox="0 0 640 190" role="img"></svg><p id="lpNone" class="hint" hidden>Your LP line starts with your next ranked game played with Premade open.</p>
+          <div class="climbside">
+            <div id="lpGoalBox"><span id="lpRank" class="hint"></span><b id="lpGoalNote" class="big"></b><div class="gbar" aria-hidden="true"><i id="lpGoalBar"></i></div><span id="lpGoalWins" class="hint"></span></div>
+            <div><span class="hint">Today</span><div class="today"><span id="lpBlocks" class="blk sm" aria-hidden="true"></span><b id="lpTodayText"></b></div></div>
+          </div>
+        </div>
+      </section>
+      <section class="panel lcu-only" data-tab="you" aria-labelledby="h-when">
+        <h2 id="h-when" class="ph">When you win</h2>
+        <div class="when3">
+          <div><b>Time of day</b><span id="timesNote" class="hint"></span><div id="times" class="heat" role="img" aria-label="Your win rate by day and time of day"></div>
+            <div class="heatkey hint"><span><i class="w"></i>You win most</span><span><i></i>You lose most</span></div></div>
+          <div><b>When to stop</b><span id="stopNote" class="hint"></span><div id="stops" class="bars"></div></div>
+          <div><b>Game length</b><span id="lensNote" class="hint"></span><div id="lens" class="cols" role="img"></div></div>
+        </div>
+      </section>
+      <section class="panel lcu-only" data-tab="you" aria-labelledby="h-high">
+        <h2 id="h-high" class="ph">Highlights</h2>
+        <div id="fame" class="fame4"></div>
+        <div class="duo2">
+          <div><b>Won from behind</b><div id="comebacks" class="swings"></div></div>
+          <div><b>Lost from ahead</b><div id="throws" class="swings"></div></div>
+        </div>
+        <ol id="hlGame" class="games"></ol>
+      </section>
+      <section class="panel lcu-only" data-tab="champs" aria-labelledby="h-mychamps">
+        <h2 id="h-mychamps" class="ph">Your champions</h2>
+        <div id="champTable" class="ctable"><div class="crow chead" aria-hidden="true"><span>Champion</span><span>Games</span><span>Win rate</span><span class="ck-kda">KDA</span><span class="ck-cs">CS a minute</span></div><div id="champRows"></div></div>
+      </section>
+      <section class="panel lcu-only" data-tab="champs" aria-labelledby="h-nem">
+        <h2 id="h-nem" class="ph">In your lane and on your team</h2>
+        <div class="duo2">
+          <div><b>You lose most against</b><div id="nemeses" class="nrows"></div></div>
+          <div><b>You win most with</b><div id="allies" class="nrows"></div></div>
+        </div>
+      </section>
+      <section class="panel lcu-only" data-tab="champs" aria-labelledby="h-duos">
+        <h2 id="h-duos" class="ph">With your friends</h2>
+        <div id="duos" class="nrows"></div>
+      </section>
+      <section class="panel lcu-only" data-tab="champs" aria-labelledby="h-patch">
+        <h2 id="h-patch" class="ph">Patch changes</h2>
+        <div id="patchList" class="nrows"></div>
+      </section>
+      <section class="panel lcu-only" data-tab="champs" aria-labelledby="h-coll">
+        <div class="phbar"><h2 id="h-coll" class="ph">Collection</h2><span id="collNote" class="hint"></span></div>
+        <div id="collection" class="stickers"></div>
+      </section>
+    </section>
+
+    <section class="view" data-view="tft" aria-label="TFT" hidden>
+      <div id="tftRanks" class="ranks"></div>
+      <section id="tftBuild" class="panel" aria-labelledby="h-tftbuild">
+        <div class="tfthead">
+          <h2 id="h-tftbuild" class="ph">Build a team <button class="tip" type="button" popovertarget="t-tftcode" aria-label="About building a team">?</button></h2>
+          <div class="toolbar">
+            <button id="tftPaste" class="btn" type="button">Paste code</button>
+            <button id="tftSave" class="btn" type="button">Save</button>
+            <button id="tftClear" class="btn" type="button">Clear</button>
+            <button id="tftCopy" class="btn primary" type="button">Copy team code</button>
+          </div>
+        </div>
+        <p id="tftNewSet" class="hint" hidden></p>
+        <p id="tftCodeNote" class="hint" role="status"></p>
+        <div class="tftbuild">
+          <div class="stack">
+            <ol id="tftBoard" class="tftslots" aria-label="Your board"></ol>
+            <div id="tftPool" class="tftpool" data-empty="Loading this set’s champions…"></div>
+          </div>
+          <div class="stack">
+            <ul id="tftTraits" class="tfttraits" aria-label="Traits on your board"></ul>
+            <div id="tftOther" class="tftpills" role="group" aria-label="Other traits"></div>
+          </div>
+        </div>
+      </section>
+      <section id="tftMineBox" class="panel" aria-labelledby="h-tftmine" hidden>
+        <h2 id="h-tftmine" class="ph">My comps</h2>
+        <ul id="tftMine" class="tftcomps"></ul>
+      </section>
+      <section id="tftRollBox" class="panel" aria-labelledby="h-tftroll" hidden>
+        <h2 id="h-tftroll" class="ph">Rolling <button class="tip" type="button" popovertarget="t-tftroll" aria-label="About rolling">?</button></h2>
+        <div class="tftroll">
+          <div class="stack">
+            <div id="tftLvls" class="tftchips" role="group" aria-label="Your level"></div>
+            <ul id="tftOdds" class="tftodds" aria-label="Shop odds at this level"></ul>
+          </div>
+          <div class="stack">
+            <div id="tftRollPick" class="tftpick" role="group" aria-label="Roll for" data-empty="Put champions on your board to roll for them."></div>
+            <div class="tftform">
+              <label class="field">Gold <input id="tftRollGold" type="number" inputmode="numeric" min="0" max="999" value="50"></label>
+              <label class="field">You have <input id="tftRollHave" type="number" inputmode="numeric" min="0" max="9" value="0"></label>
+              <label class="field">Others have <input id="tftRollTaken" type="number" inputmode="numeric" min="0" max="30" value="0"></label>
+            </div>
+            <div id="tftRoll" class="tftrings" role="status"></div>
+            <p id="tftRollNote" class="hint"></p>
+          </div>
+        </div>
+      </section>
+      <section id="tftItemsBox" class="panel" aria-labelledby="h-tftitems" hidden>
+        <h2 id="h-tftitems" class="ph">Item recipes <button class="tip" type="button" popovertarget="t-tftitems" aria-label="About item recipes">?</button></h2>
+        <div id="tftParts" class="tftparts" role="group" aria-label="Components"></div>
+        <ul id="tftMakes" class="tftmakes"></ul>
+      </section>
+      <section id="tftGamesBox" class="panel" aria-labelledby="h-tftgames" hidden>
+        <h2 id="h-tftgames" class="ph">Your last 20 games <button class="tip" type="button" popovertarget="t-tftgames" aria-label="About your games">?</button></h2>
+        <ol id="tftPlaces" class="tftplaces" aria-label="Places, newest first"></ol>
+        <div id="tftForm" class="tftstats"></div>
+        <div class="tfttwo">
+          <div id="tftTraitBox" class="tablewrap" hidden><h3 class="ph">Traits you play</h3><table class="ready"><thead><tr><th>Trait</th><th>Games</th><th>Average place</th><th>Top 4</th></tr></thead><tbody id="tftTraitRows"></tbody></table></div>
+          <div id="tftAugBox" class="tablewrap" hidden><h3 class="ph">Augments you take</h3><table class="ready"><thead><tr><th>Augment</th><th>Games</th><th>Average place</th><th>Top 4</th></tr></thead><tbody id="tftAugRows"></tbody></table></div>
+        </div>
+        <ol id="tftGames" class="tftgames"></ol>
+        <div><button id="tftAll" class="btn" type="button" hidden>Show all 20</button></div>
+      </section>
+    </section>
+
+    <section class="view" data-view="clips" aria-label="Clips" hidden>
+      <header class="pagehead"><div><h1 class="title">Clips</h1><p class="sub">Your saved plays and recordings: watch, cut, rename and share them.</p></div></header>
+      <div class="clipstrip" aria-label="Clip settings">
+        <label class="check lcu-only client-only"><input id="optGameVideo" type="checkbox"> Record every match</label>
+        <label class="check lcu-only client-only"><input id="optGameHigh" type="checkbox"> Keep only the highlights <span class="hint">off keeps the full match</span></label>
+        <span class="keyrow"><span class="hint">Clip key</span><kbd id="kClip"></kbd><button class="btn small" type="button" data-key="clip">Change</button></span>
+      </div>
+      <div class="clipsgrid">
+      <section id="clipStage" class="panel clipstage" aria-label="The clip you picked" hidden></section>
+      <div class="stack">
+      <section class="panel" aria-labelledby="h-clips">
+        <h2 id="h-clips" class="ph">Your clips <button class="tip" type="button" popovertarget="t-clips" aria-label="About clips">?</button><span id="clipCount" class="hint"></span></h2>
+        <div id="clipFind" class="clipfind" hidden><input id="clipSearch" type="search" autocomplete="off" spellcheck="false" placeholder="Search clips and champions" aria-label="Search clips"><div class="pills" role="group" aria-label="Show"><button type="button" data-cf="all" aria-pressed="true">All</button><button type="button" data-cf="today" aria-pressed="false">Today</button><button type="button" data-cf="week" aria-pressed="false">This week</button><button type="button" data-cf="saved" aria-pressed="false">Saved</button></div><div id="clipStore" class="clipstore" hidden><span class="hint">Storage</span><div class="wrbar store" aria-hidden="true"><span id="clipStoreBar"></span></div><b id="clipStoreText"></b></div></div>
+        <p id="clipNote" class="hint"></p>
+        <div id="clipGrid" class="cgames"></div>
+        <ul id="clipList" class="cliplist" hidden></ul>
+        <div class="toolbar"><button id="clipsFolder" class="btn small" type="button">Open the clips folder</button></div>
+      </section>
+      </div>
+      </div>
+      <section id="vidBox" class="panel lcu-only" aria-labelledby="h-vids" hidden>
+        <h2 id="h-vids" class="ph">Whole matches and highlights <button class="tip" type="button" popovertarget="t-vids" aria-label="About whole matches and highlights">?</button></h2>
+        <p id="vidNote" class="hint" role="status"></p>
+        <ul id="vidList" class="clips vidlist"></ul>
+        <div class="toolbar"><button id="vidsFolder" class="btn small" type="button">Open the folder</button><button class="btn small where" type="button" data-where="pick" hidden>Change folder</button></div>
+      </section>
+    </section>
+
+    <section class="view" data-view="settings" aria-label="Settings" hidden>
+      <nav id="setList" class="setlist" aria-label="Settings sections">
+        <h1 class="title">Settings</h1>
+        <button class="nav client-only" type="button" data-sec="overlay"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5-10-5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg><span>Overlay</span></button>
+        <button class="nav client-only" type="button" data-sec="callouts"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h3l8-5v14l-8-5H4zM7 14l1.5 5h2.5L10 15M18 9.5a3 3 0 0 1 0 5"/></svg><span>Callouts</span></button>
+        <button class="nav lcu-only" type="button" data-sec="champ"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 12l2 2 4-4M9 17h6"/></svg><span>Champ select</span></button>
+        <button class="nav lcu-only" type="button" data-sec="clips"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="m17 10 4-2.5v9L17 14"/></svg><span>Clips</span></button>
+        <button class="nav rooms-only" type="button" data-sec="voice"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Voice</span></button>
+        <button class="nav client-only" type="button" data-sec="league"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M14.5 6.5 18 3h3v3l-3.5 3.5M5 14l4 4M7 17l-3 3M3 19l2 2"/></svg><span>League</span></button>
+        <button class="nav" type="button" data-sec="look"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/></svg><span>Look</span></button>
+        <button class="nav" type="button" data-sec="app"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg><span>App</span></button>
+      </nav>
+      <div class="setsec ovpage client-only" data-sec="overlay" hidden>
+        <h2 class="stitle">Overlay</h2>
+        <header class="ovtop">
+          <img id="ovArt" alt="" hidden>
+          <div class="ovtopin">
+            <div id="ovPresets" class="ovpresets" role="group" aria-label="Overlay presets"><button type="button" data-preset="light" aria-pressed="false"><b>Light</b><small></small><span>Voice, timers and popups</span></button><button type="button" data-preset="full" aria-pressed="false"><b>Full</b><small></small><span>Everything for climbing</span></button><button type="button" data-preset="learning" aria-pressed="false"><b>Learning</b><small></small><span>Tips and a coach for new players</span></button><span id="ovMix" class="ovmix" hidden>Your own mix</span></div>
+          </div>
+        </header>
+        <p id="ovNote" class="phase" role="status" hidden></p>
+        <div class="ovcols">
+          <section class="ovcard" aria-labelledby="h-ovkeys">
+            <h3 id="h-ovkeys">Keys <button class="tip" type="button" popovertarget="t-keys" aria-label="About shortcuts">?</button></h3><p class="ovsub">Work while League is in front</p>
+            <div class="keyrow"><span>Show or hide the overlay</span><kbd id="kOverlay"></kbd><button class="btn small" type="button" data-key="overlay">Change</button><span></span></div>
+            <div class="keyrow"><span>Everyone’s rank in a game</span><kbd id="kBoard"></kbd><button class="btn small" type="button" data-key="board">Change</button><span></span></div>
+            <p id="keysNote" class="hint"></p>
+          </section>
+          <section class="ovcard ovwhere" aria-labelledby="h-ovwhere">
+            <h3 id="h-ovwhere">Where it sits <button class="tip" type="button" popovertarget="t-overlay" aria-label="About the overlay">?</button></h3><p class="ovsub">Your screen in a game, with what’s on. Red means it covers League’s HUD.</p>
+            <div id="ovStage" class="ovstage">
+              <div class="ovsk ovscore">Score</div><div class="ovsk ovhud">Abilities</div><div class="ovsk ovmap">Minimap</div>
+              <iframe id="ovFrame" title="The overlay as it shows in a game" tabindex="-1" aria-hidden="true"></iframe>
+              <div id="ovHandles" role="group" aria-label="The overlay’s parts: drag one, or pick it and use the arrow keys"></div>
+            </div>
+            <p id="ovHudNote" class="hint" role="status"></p>
+            <details id="ovEdit">
+              <summary class="btn primary"><span>Edit layout</span><span>Done</span></summary>
+              <p class="hint">Drag a part anywhere, or drag the rest to move them together. Pick one to size it.</p>
+              <div class="range"><span>Size</span><span id="ovWhat">The rest</span><input id="optScale" type="range" min="0.7" max="2" step="0.05" aria-label="Size of what’s picked"><output id="scaleOut"></output></div>
+              <div class="range"><span>See-through</span><span></span><input id="optOpacity" type="range" min="0.3" max="1" step="0.05" aria-label="How solid the overlay is"><output id="opacityOut"></output></div>
+              <div class="toolbar">
+                <label class="field">Put the rest <select id="optPos"><option value="tl">Top left</option><option value="ml">Middle left</option><option value="mr">Middle right</option><option value="custom">Where I dragged it</option></select></label>
+                <button id="ovBack" class="btn small" type="button" disabled>Put it back</button>
+                <button id="ovReset" class="btn small" type="button">Put everything back</button>
+                <button id="moveBtn" class="btn small" type="button">Move it on my screen</button>
+              </div>
+            </details>
+            <p class="hint ovsits">League in Borderless mode.</p>
+          </section>
+          <section class="ovcard" aria-labelledby="h-ovload">
+            <h3 id="h-ovload">Loading screen</h3><p class="ovsub">Covers League’s loading screen until the game starts</p>
+            <label class="check lcu-only"><input id="optOverlayBoard" type="checkbox"><span><span>Everyone’s rank</span><span>All ten players with ranks and tags, and your matchup tips</span></span></label>
+            <div id="boardBg" class="bgpick lcu-only">
+              <div class="bghead"><span><span>Background</span><span>Behind the cards, also with Alt+X in a game</span></span><div id="boardBgKind" class="pills" role="group" aria-label="Background"><button type="button" data-bg="plain" aria-pressed="true">Plain</button><button type="button" data-bg="skin" aria-pressed="false">A skin</button><button type="button" data-bg="own" aria-pressed="false">Your picture</button></div></div>
+              <div id="boardBgSkin" class="bgskin" hidden><div class="prochamps"><input id="boardBgFind" type="search" autocomplete="off" spellcheck="false" placeholder="Find a champion" aria-label="Find a champion"><span id="boardBgChamps"></span></div><div id="boardBgSkins" class="proskins"></div></div>
+              <div id="boardBgOwn" class="bgown" hidden><img id="boardBgImg" alt="Your picture"><span><button id="boardBgPick" class="btn small" type="button">Change picture</button><small>It stays on this PC</small></span></div>
+              <input id="boardBgFile" type="file" accept="image/*" hidden>
+              <p id="boardBgNote" class="hint" role="status" hidden></p>
+            </div>
+          </section>
+          <section class="ovcard rooms-only" aria-labelledby="h-ovvoice">
+            <h3 id="h-ovvoice">Voice</h3><p class="ovsub">Over League, and over other full-screen games</p>
+            <label class="check"><input id="optOverlay" type="checkbox"><span><span>Who’s talking</span><span>Friends’ names light up as they speak</span></span></label>
+            <label class="check"><input id="optOverlayMe" type="checkbox"><span><span>My mic</span><span>Muted or live, and who can hear you</span></span></label>
+            <label class="check"><input id="optOverlayChat" type="checkbox"><span><span>Room chat</span><span>New messages, then they fade</span></span></label>
+            <label class="field ovmore client-only" data-when="optOverlay optOverlayChat">In other games, in Borderless or Windowed mode <select id="optOverlayAny"><option value="full">Full-screen games</option><option value="always">Whenever Premade is behind</option><option value="off">Off</option></select></label>
+          </section>
+          <section class="ovcard" aria-labelledby="h-ovgame">
+            <h3 id="h-ovgame">In game <button class="tip" type="button" popovertarget="t-coach" aria-label="About enemy timers, power spikes and the coach">?</button></h3><p class="ovsub">Out of League’s way</p>
+            <label class="check lcu-only"><input id="optOverlayGame" type="checkbox"><span><span>Timers and gold</span><span>Dragon, Baron, kills and the gold lead</span></span></label>
+            <label class="check lcu-only"><input id="optOverlayWin" type="checkbox"><span><span>Win chance</span><span>Your team’s chance to win, as the game goes</span></span></label>
+            <label class="check lcu-only"><input id="optOverlayBuy" type="checkbox"><span><span>What to buy</span><span>Your next 3 items, Best win rate or Vs their team. In Mayhem, DeepARAM’s build</span></span></label>
+            <label class="check lcu-only"><input id="optOverlayCs" type="checkbox"><span><span>CS counter</span><span>CS a minute against your usual</span></span></label>
+            <label class="check lcu-only"><input id="optOverlayLane" type="checkbox"><span><span>My lane</span><span>CS and gold against your lane opponent</span></span></label>
+            <label class="check lcu-only"><input id="optLaneBox" type="checkbox"><span><span>Lane box <button class="tip" type="button" popovertarget="t-lanebox" aria-label="About the lane box">?</button></span><span>For 14 minutes My lane shows everyone in your lane and who’s stronger</span></span></label>
+            <label class="check"><input id="optFoeTimers" type="checkbox"><span><span>Enemy spell strip</span><span>Click their spells and ultimates above your minimap, or say “Premade, mid flash”. Every Premade teammate gets the timer</span></span></label>
+            <label class="check client-only" data-when="optFoeTimers"><input id="optFlashAuto" type="checkbox"><span><span>Auto enemy Flash</span><span>Starts their Flash on the strip when Premade sees it on your screen, on Premade friends’ strips in your game too. After each game you check what it saw, so it learns your games</span></span></label>
+            <label class="check client-only" data-when="optFoeTimers"><input id="optChatPings" type="checkbox"><span><span>Timers from chat pings</span><span>Starts their spell on the strip when you or a teammate pings it in chat (“Teemo used Flash”). The first ping counts, and never over a timer that’s already running</span></span></label>
+            <label class="check"><input id="optOverlayToasts" type="checkbox"><span><span>Popups</span><span>Invites, trades and other alerts</span></span></label>
+          </section>
+          <section class="ovcard" aria-labelledby="h-ovdead">
+            <h3 id="h-ovdead">While you’re dead</h3><p class="ovsub">Gone when you respawn</p>
+            <label class="check lcu-only"><input id="optDeadTips" type="checkbox"><span><span>Lane tips</span><span>Your notes and high elo’s tips for this matchup</span></span></label>
+            <label class="check lcu-only rooms-only"><input id="optWatchMates" type="checkbox"><span><span>A teammate’s screen</span><span>If they let you watch</span></span></label>
+          </section>
+          <section class="ovcard" aria-labelledby="h-ovafter">
+            <h3 id="h-ovafter">After the game</h3><p class="ovsub">Over League’s end screen</p>
+            <label class="check lcu-only"><input id="optOverlayAfter" type="checkbox"><span><span>After-game card</span><span>LP, score, clips and the scoreboard</span></span></label>
+          </section>
+          <section class="ovcard" aria-labelledby="h-ovtft">
+            <h3 id="h-ovtft">TFT and ARAM: Mayhem</h3><p class="ovsub">Read off the cards on your screen, stays on your PC</p>
+            <label class="check lcu-only"><input id="optOverlayTft" type="checkbox"><span><span>TFT item recipes</span><span>What each pair of components makes</span></span></label>
+            <label class="check lcu-only"><input id="optTftAugs" type="checkbox"><span><span>TFT augment tiers</span><span>Each augment’s tier on its card</span></span></label>
+            <label class="check lcu-only"><input id="optMayhemAugs" type="checkbox"><span><span>Mayhem augment ratings</span><span>Your champion’s rating from <a href="https://deeparam.com/tier-list" target="_blank" rel="noopener">DeepARAM</a></span></span></label>
+            <label class="field ovmore lcu-only" data-when="optMayhemAugs">Show <select id="optMayhemRating"><option value="rate">Bar, tier and pick rate</option><option value="tier">Tier only</option></select></label>
+          </section>
+        </div>
+      </div>
+      <div class="setsec client-only" data-sec="callouts" hidden>
+        <h2 class="stitle">Callouts</h2>
+        <div class="ovcols">
+          <section class="ovcard" aria-labelledby="h-ovcalls">
+            <h3 id="h-ovcalls">From your minimap <button class="tip" type="button" popovertarget="t-calls" aria-label="About callouts">?</button></h3><p class="ovsub">Summoner’s Rift. Up to 3 at the top of your screen</p>
+            <label class="check"><input id="optMapNudge" type="checkbox"><span><span>Minimap reminder <button class="tip" type="button" popovertarget="t-nudge" aria-label="About the minimap reminder">?</button></span><span>“Check your minimap” every so often</span></span></label>
+            <label class="check"><input id="ovMapCalls" type="checkbox"><span><span>Minimap callouts <button class="tip" type="button" popovertarget="t-jgcall" aria-label="About the jungler callout">?</button></span><span>Their jungler, ganks, heading to a lane, missing laners and invaders</span></span></label>
+            <div id="ovMapList" class="ovin" data-when="ovMapCalls">
+              <label class="check"><input id="optJgCall" type="checkbox"><span><span>Their jungler</span><span>Where their jungler shows up, by spot: “at your red”</span></span></label>
+              <label class="check"><input id="optGankCall" type="checkbox"><span><span>Ganks</span><span>Anyone but your lane opponents heading your way, and “2 coming”</span></span></label>
+              <label class="check"><input id="optLaneCall" type="checkbox"><span><span>Heading to a lane</span><span>Their jungler walking toward a teammate’s lane</span></span></label>
+              <label class="check"><input id="optMissCall" type="checkbox"><span><span>Missing laners</span><span>Not when they went back to buy, and “back mid” when they return</span></span></label>
+              <label class="check"><input id="optInvadeCall" type="checkbox"><span><span>Invaders</span><span>Enemies in your jungle, with the spot</span></span></label>
+            </div>
+            <label class="check"><input id="optMissList" type="checkbox"><span><span>Faded faces on your minimap</span><span>Where you last saw each enemy, with the seconds since</span></span></label>
+            <label class="check"><input id="optGankClock" type="checkbox"><span><span>Gank clock <button class="tip" type="button" popovertarget="t-gankclock" aria-label="About the gank clock">?</button></span><span>“Safe 12 s” by your minimap while their jungler is out of sight</span></span></label>
+          </section>
+          <section class="ovcard" aria-labelledby="h-callgame">
+            <h3 id="h-callgame">From the game</h3><p class="ovsub">Summoner’s Rift</p>
+            <label class="check"><input id="optSpikeCall" type="checkbox"><span><span>Power spikes</span><span>Level 6, 11 and 16, and finished items</span></span></label>
+            <label class="check"><input id="optObjCall" type="checkbox"><span><span>Objective windows</span><span>Their jungler dead with Dragon, Voidgrubs, Herald or Baron up</span></span></label>
+            <label class="check"><input id="optGrubCall" type="checkbox"><span><span>Voidgrubs and Herald</span><span>30 s before they spawn</span></span></label>
+            <label class="check"><input id="optFightCheck" type="checkbox"><span><span>Fight check <button class="tip" type="button" popovertarget="t-fightcheck" aria-label="About the fight check">?</button></span><span>A minute before Dragon, Herald and Baron: your team’s ults up, their Flash down</span></span></label>
+            <label class="check"><input id="optCoach" type="checkbox"><span><span>Coach</span><span>A tip now and then: gold, objectives, levels</span></span></label>
+            <label class="check ovin" data-when="optCoach"><input id="optCoachNew" type="checkbox"><span><span>I’m new: say why</span><span>The coach adds why, and what to do</span></span></label>
+            <label class="check"><input id="optJgClock" type="checkbox"><span><span>Jungle clock</span><span>Where their jungler likely is after the first clear, timed for 2026</span></span></label>
+          </section>
+          <section class="ovcard rooms-only" aria-labelledby="h-callteam">
+            <h3 id="h-callteam">From your team</h3>
+            <label class="check"><input id="optTeamCall" type="checkbox"><span><span>Teammates’ callouts</span><span>Say “Premade, mid missing”, “Premade, go Dragon”, “Premade, group mid”, “Premade, back off” or “Premade, reset”, or tap your phone: every Premade teammate in your game sees it, and you see theirs</span></span></label>
+          </section>
+          <section class="ovcard" aria-labelledby="h-ask">
+            <h3 id="h-ask">Ask Premade <button class="tip" type="button" popovertarget="t-ask" aria-label="About Ask Premade">?</button></h3>
+            <label class="check"><input id="optAskVoice" type="checkbox"><span><span>Listen for questions</span><span>In a game, say “Premade” and a word below: you hear the answer, even while muted</span></span></label>
+            <p class="hint">Say “Premade” and</p>
+            <div class="tags askwords"><span class="tag">Dragon</span><span class="tag">Baron</span><span class="tag">Herald</span><span class="tag">their Flash</span><span class="tag">their ults</span><span class="tag">jungler</span><span class="tag">buy</span><span class="tag">winning</span><span class="tag">lane</span><span class="tag">dead</span></div>
+            <div class="toolbar"><button id="askTest" class="btn small" type="button">Test</button><span id="askNote" class="hint" role="status">Say one now and hear its answer</span></div>
+          </section>
+          <section class="ovcard" aria-labelledby="h-callsound">
+            <h3 id="h-callsound">Sound</h3>
+            <label class="check"><input id="optCallSounds" type="checkbox"><span><span>Sounds</span><span>A sharp one for ganks and invades, a soft one for the rest, through your Premade output</span></span></label>
+            <div class="toolbar ovmore" data-when="optCallSounds"><label class="field">Sound volume <input id="optCallVol" type="range" min="0" max="100" step="5"></label><button id="callSoundTry" class="btn small" type="button">Try both</button></div>
+            <label class="check"><input id="optSpeakCalls" type="checkbox"><span><span>Read them out loud</span><span>Hear each callout after its sound</span></span></label>
+            <div class="toolbar ovmore" data-when="optSpeakCalls"><label class="field">Voice <select id="optCallVoice"><option value="">My computer’s usual voice</option><option value="girl">A girl’s voice</option></select></label><button id="callVoiceTry" class="btn small" type="button">Try it</button></div>
+            <label class="check lcu-only"><input id="optSpawnSounds" type="checkbox"><span><span>Dragon and Baron</span><span>A sound 30 seconds before they spawn</span></span></label>
+          </section>
+        </div>
+      </div>
+      <div class="setsec lcu-only" data-sec="champ" hidden>
+        <h2 class="stitle">Champ select</h2>
+        <div class="ovcols">
+          <section class="ovcard" aria-labelledby="h-setpick">
+            <h3 id="h-setpick">Match found and champ select <button class="tip" type="button" popovertarget="t-league" aria-label="About League's client">?</button></h3>
+            <label class="check"><input id="optGameView" type="checkbox"><span><span>Open Pregame when a match is found</span><span>And Game when it loads</span></span></label>
+            <label class="check"><input id="optFront" type="checkbox"> Bring Premade to the front when a match is found</label>
+            <label class="check"><input id="optAutoAccept" type="checkbox"> Accept matches for me</label>
+            <label class="check"><input id="optTurnAlarm" type="checkbox"> Ring when it's my turn to pick or ban</label>
+            <label class="check"><input id="optAutoLock" type="checkbox"> Lock in my hovered champion when time is almost up</label>
+            <label class="check"><input id="optGamePlan" type="checkbox"><span><span>Game plan <button class="tip" type="button" popovertarget="t-gameplan" aria-label="About the game plan">?</button></span><span>From my games with the friends in my lobby</span></span></label>
+            <label class="check"><input id="optSquadCoach" type="checkbox"><span><span>Squad coach <button class="tip" type="button" popovertarget="t-squadcoach" aria-label="About the Squad coach">?</button></span><span>Each Monday, one goal for my squad from last week’s games together</span></span></label>
+            <label class="field">Hover for me: champions, first choice first <input id="optHoverPicks" autocomplete="off" spellcheck="false" placeholder="Ahri, Lux, Syndra"></label>
+            <label class="field">And bans <input id="optHoverBans" autocomplete="off" spellcheck="false" placeholder="Yasuo, Zed"></label>
+            <p id="hoverNote" class="hint" role="status"></p>
+          </section>
+          <section class="ovcard" aria-labelledby="h-setrunes">
+            <h3 id="h-setrunes">Runes and items</h3>
+            <label class="check"><input id="optRunes" type="checkbox"> Runes and summoner spells when I lock in</label>
+            <label class="field ovmore" data-when="optRunes">Runes <select id="optRuneSrc"><option value="riot">The most popular, or Riot's recommended</option><option value="mine">My own usual page (from my games)</option></select></label>
+            <label id="eloBox" class="field ovmore" hidden>Most popular in <select id="optElo"><option value="auto">Games at my rank (Emerald and Diamond below Master)</option><option value="hi">Challenger and Grandmaster games</option><option value="ed">Emerald and Diamond games</option></select></label>
+            <label class="field ovmore" data-when="optRunes">Flash on <select id="optFlash"><option value="keep">The key it's on now (else F)</option><option value="D">D</option><option value="F">F</option></select></label>
+            <label class="check"><input id="optItemSet" type="checkbox"><span><span>Builds in League’s shop</span><span>The most popular build and my usual one for my champion</span></span></label>
+          </section>
+          <section class="ovcard" aria-labelledby="h-setavoid">
+            <h3 id="h-setavoid">Avoid list</h3><p class="ovsub">Players you never want to play with again. Premade flags them in champ select when League shows their name, on the loading screen and in a game. Add them with Avoid beside their name in champ select or in a game report, or by Riot ID here.</p>
+            <form id="avoidForm" class="pick"><label>Riot ID <input id="avoidId" autocomplete="off" spellcheck="false" placeholder="Name#TAG"></label><button class="btn small" type="submit">Avoid</button></form>
+            <p id="avoidNote" class="hint" role="status"></p>
+            <ul id="avoidList" class="watchlist avoids"></ul>
+          </section>
+          <section class="ovcard" aria-labelledby="h-setremote">
+            <h3 id="h-setremote">Phone remote <button class="tip" type="button" popovertarget="t-remote" aria-label="About the phone remote">?</button></h3>
+            <label class="check"><input id="optRemote" type="checkbox"><span><span>Phone remote</span><span>Accept matches, queue and pick champions from my phone</span></span></label>
+            <div id="remoteCard" class="rcard" hidden>
+              <canvas id="qr" width="232" height="232" role="img" aria-label="QR code that opens the phone remote"></canvas>
+              <div>
+                <b>Scan this with your phone’s camera.</b>
+                <a id="remoteLink" target="_blank" rel="noopener"></a>
+                <div id="remoteBtns" class="toolbar"><button id="remoteCopy" class="btn small" type="button">Copy link</button><button id="remoteNew" class="btn small" type="button">New code</button></div>
+                <div id="remoteAsk" hidden><p>A new code stops the old link. Phones using it scan again.</p><div class="toolbar"><button id="remoteRenew" class="btn small" type="button">Make a new code</button><button id="remoteKeep" class="btn small" type="button">Keep this one</button></div></div>
+                <p id="remoteState" class="hint" role="status"></p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+      <div class="setsec lcu-only" data-sec="clips" hidden>
+        <h2 class="stitle">Clips</h2>
+        <div class="ovcols">
+          <section class="ovcard" aria-labelledby="h-setrec">
+            <h3 id="h-setrec">Recording <button class="tip" type="button" popovertarget="t-clips" aria-label="About clips">?</button></h3>
+            <label class="check"><input id="optClips" type="checkbox"><span><span>Keep the last part of each game</span><span>For the clip key and “Premade, clip that”</span></span></label>
+            <label class="field">Clip length <select id="optClipLen"><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option></select></label>
+            <label class="field">Quality <select id="optClipQ"><option value="720">720p</option><option value="1080">1080p</option><option value="1440">1440p</option></select></label>
+            <label class="field">Frame rate <select id="optClipFps"><option value="30">30 fps</option><option value="60">60 fps</option><option value="120">120 fps</option></select></label>
+            <p id="clipQNote" class="hint"></p>
+            <label class="field">Keep the clips folder under <select id="optClipCap"><option value="0">Any size (never bin clips)</option><option value="5">5 GB</option><option value="10">10 GB</option><option value="20">20 GB</option><option value="50">50 GB</option></select></label>
+            <p class="hint where" hidden><span class="whereAt"></span> <button class="btn small" type="button" data-where="pick">Change folder</button> <button class="btn small" type="button" data-where="reset">Back to Videos\Premade</button></p>
+          </section>
+          <section class="ovcard" aria-labelledby="h-setsave">
+            <h3 id="h-setsave">Saving a clip <button class="tip" type="button" popovertarget="t-keys" aria-label="About shortcuts">?</button></h3><p class="ovsub">Saved by itself when</p>
+            <label class="check"><input id="optClipMulti" type="checkbox"> My double kills or better</label>
+            <label class="check"><input id="optClipBig" type="checkbox"> My team's steals and Aces, and my pentakills</label>
+            <label class="check"><input id="optClipSolo" type="checkbox"> My solo kills</label>
+            <label class="check"><input id="optClipFirst" type="checkbox"> My first blood</label>
+            <label class="check"><input id="optClipTake" type="checkbox"> My team's Baron and Elder Dragon</label>
+            <label class="check"><input id="optClipWin" type="checkbox"> The win</label>
+            <p id="clipKeyNote" class="hint"></p>
+          </section>
+          <section class="ovcard client-only" aria-labelledby="h-setvids">
+            <h3 id="h-setvids">Whole matches <button class="tip" type="button" popovertarget="t-vids" aria-label="About whole matches and highlights">?</button></h3>
+            <label class="field">Keep match videos for <select id="optGameDays"><option value="1">1 day</option><option value="3">3 days</option><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label>
+          </section>
+          <section class="ovcard" aria-labelledby="h-setbyvoice">
+            <h3 id="h-setbyvoice">By voice <button class="tip" type="button" popovertarget="t-voiceclip" aria-label="About clips by voice">?</button></h3>
+            <label class="check"><input id="optClipVoice" type="checkbox"> Save a clip when I say “Premade, clip that”</label>
+            <label class="field">Or my own phrase <input id="optClipPhrase" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Record it, or type it"></label>
+            <div class="toolbar"><button id="phraseRec" class="btn small" type="button">Record my phrase</button><button id="voiceTest" class="btn small" type="button">Test</button></div>
+            <p id="voiceNote" class="hint" role="status"></p>
+          </section>
+        </div>
+      </div>
+      <div class="setsec rooms-only" data-sec="voice" hidden>
+        <h2 class="stitle">Voice</h2>
+        <div class="ovcols">
+          <section class="ovcard" aria-labelledby="h-setyou">
+            <h3 id="h-setyou">You</h3>
+            <label class="field">Your name <input id="name" maxlength="24" autocomplete="nickname" placeholder="Shown to the others"></label>
+            <label id="discordRow" class="check client-only" hidden><input id="optDiscord" type="checkbox"> Show that I'm in voice chat on my Discord profile</label>
+          </section>
+          <section class="ovcard" aria-labelledby="h-setmic">
+            <h3 id="h-setmic">Microphone</h3>
+            <div id="micHome">
+              <div id="micBox" class="mic">
+                <div class="toolbar">
+                  <button id="micTest" class="btn" type="button">Test mic</button>
+                  <select id="micSel" aria-label="Microphone" hidden></select>
+                </div>
+                <div id="outRow" class="range" hidden><span>Voices play through</span><button class="tip" type="button" popovertarget="t-out" aria-label="About where voices play">?</button><select id="outSel" aria-label="Where voices play"></select><span></span></div>
+                <label class="range"><span>Your mic</span><span></span><meter id="micLevel" min="0" max="1" value="0"></meter><output id="gateState">Not tested</output></label>
+                <div class="range"><span>Noise gate</span><button class="tip" type="button" popovertarget="t-gate" aria-label="About the noise gate">?</button><input id="gate" type="range" min="0" max="0.5" step="0.01" aria-label="Noise gate"><output id="gateOut"></output></div>
+                <div class="toolbar"><button id="gateAuto" class="btn small" type="button">Set the gate for me</button></div>
+                <p id="coachNote" class="hint" role="status" hidden></p>
+                <p id="btNote" class="hint" hidden>This mic is in phone quality, as a Bluetooth headset’s mic is on Windows, and while it’s in use the headset plays everything in phone quality too, so it all sounds muffled. Pick any other mic here (a USB, webcam or laptop mic), or use the headset’s own USB dongle or cable. Your mic closes when you leave the room.</p>
+                <p id="duckNote" class="hint" hidden>Windows is set to turn every other sound down while you’re in voice chat, your game too, and it can make your friends’ voices quiet as well. To keep them loud, press Open, pick Do nothing, then OK. <button id="duckFix" class="btn small" type="button">Open</button></p>
+                <div id="attenRow" class="toolbar"><label class="field">Lower other apps while friends talk <select id="optAtten"><option value="0">Off</option><option value="0.2">By 20%</option><option value="0.5">By half</option><option value="0.8">By 80%</option></select></label><button class="tip" type="button" popovertarget="t-atten" aria-label="About lowering other apps">?</button></div>
+                <label class="check"><input id="optDenoise" type="checkbox"> Smart noise removal <button class="tip" type="button" popovertarget="t-denoise" aria-label="About smart noise removal">?</button></label>
+                <label class="check"><input id="optStudio" type="checkbox"> Studio voice <button class="tip" type="button" popovertarget="t-studio" aria-label="About studio voice">?</button></label>
+                <div class="toolbar"><label class="field">Voice connection <select id="optVoice"><option value="normal">Normal</option><option value="fast">Faster: less delay, for good internet</option><option value="low">Less data: for slow internet</option></select></label><button class="tip" type="button" popovertarget="t-voice" aria-label="About the voice connection">?</button></div>
+              </div>
+            </div>
+          </section>
+          <section class="ovcard pc-only" aria-labelledby="h-settalk">
+            <h3 id="h-settalk">Talking <button class="tip" type="button" popovertarget="t-keys" aria-label="About shortcuts">?</button></h3>
+            <div class="keyrow"><span>Mute or unmute</span><kbd id="kMute"></kbd><button class="btn small" type="button" data-key="mute">Change</button><span></span></div>
+            <div class="keyrow"><span>Push to talk <button class="tip" type="button" popovertarget="t-ptt" aria-label="About push to talk">?</button></span><kbd id="kPtt"></kbd><button class="btn small" type="button" data-key="ptt">Set key</button><button id="pttOff" class="btn small" type="button">Turn off</button></div>
+            <p id="talkNote" class="hint"></p>
+          </section>
+          <section class="ovcard" aria-labelledby="h-setgame">
+            <h3 id="h-setgame">In a game</h3>
+            <label class="check client-only"><input id="optAutoRoom" type="checkbox"> Join my game's room by itself <button class="tip" type="button" popovertarget="t-auto" aria-label="About joining your game's room">?</button></label>
+            <div class="range"><span>Hearing range</span><button class="tip" type="button" popovertarget="t-range" aria-label="About the hearing range">?</button><input id="range" type="range" min="600" max="3000" step="50" aria-label="Hearing range"><output id="rangeOut"></output></div>
+            <div class="range"><span>Fade</span><button class="tip" type="button" popovertarget="t-fade" aria-label="About the fade">?</button><select id="optFade" aria-label="How voices fade"><option value="normal">Normal</option><option value="gentle">Gentle</option><option value="real">Realistic</option><option value="sharp">Sharp</option></select><span></span></div>
+            <label class="check"><input id="optSurround" type="checkbox"><span><span>3D sound</span><span>Voices from their direction, in front and behind too (headphones)</span></span></label>
+            <label class="check client-only"><input id="optHurt" type="checkbox"> Shaky, rough voice when my champion is low on health</label>
+            <label class="check client-only"><input id="optAutoShare" type="checkbox"><span><span>Share my screen by itself</span><span>When I join a room, and in every game: for the room, the minimap, callouts and the surrender pop-up. It doesn’t join a room or turn voice on</span></span></label>
+            <label class="check client-only"><input id="optLendScreen" type="checkbox"> Let teammates in my room watch my screen while they’re dead</label>
+          </section>
+          <section class="ovcard" aria-labelledby="h-setpops">
+            <h3 id="h-setpops">Popups and sounds</h3>
+            <label class="check"><input id="optNotify" type="checkbox"> Pop up when a friend joins, leaves or writes in the chat, or tracking stops</label>
+            <label class="check"><input id="optChimes" type="checkbox"> Chime when someone joins or leaves</label>
+            <label class="check"><input id="optBeeps" type="checkbox"> Beep when I mute or unmute</label>
+            <label class="check"><input id="optEcho" type="checkbox"> Far-away voices lose their bass</label>
+            <label class="check"><input id="optMutedWarn" type="checkbox"> Tell me when I talk while muted</label>
+            <label class="check"><input id="optEchoCheck" type="checkbox"><span><span>Echo check</span><span>Tell me, and that friend, when a friend’s mic sends my voice back</span></span></label>
+            <div class="browser-only"><button id="notifyAllow" class="btn small" type="button" hidden>Also when this tab is in the background</button></div>
+          </section>
+        </div>
+      </div>
+      <div class="setsec client-only" data-sec="league" hidden>
+        <h2 class="stitle">League</h2>
+        <div class="ovcols">
+          <section class="ovcard" aria-labelledby="h-setscreen">
+            <h3 id="h-setscreen">Screen <button class="tip" type="button" popovertarget="t-screen" aria-label="About the screen">?</button></h3><p class="ovsub">Pick the screen League is on</p>
+            <div id="screenHome">
+              <div id="screenBox" class="mic">
+                <div id="screens" class="screens"></div>
+              </div>
+            </div>
+          </section>
+          <section class="ovcard lcu-only" aria-labelledby="h-setleague">
+            <h3 id="h-setleague">League <button class="tip" type="button" popovertarget="t-league" aria-label="About League's client">?</button></h3>
+            <label class="check"><input id="optScout" type="checkbox"> Look up players' ranks and recent games</label>
+            <label class="check rooms-only"><input id="optShareLol" type="checkbox"><span><span>Show my rank to my room</span><span>And let friends see our record together and watch my games</span></span></label>
+            <label class="check"><input id="optRecord" type="checkbox"> Save test recordings of my games <button class="tip" type="button" popovertarget="t-record" aria-label="About test recordings">?</button></label>
+            <div class="toolbar"><button id="recordingsBtn" class="btn small" type="button">Open the recordings folder</button></div>
+          </section>
+          <section class="ovcard lcu-only" aria-labelledby="h-sethook">
+            <h3 id="h-sethook">Your Discord server <button class="tip" type="button" popovertarget="t-hook" aria-label="About posting to Discord">?</button></h3>
+            <label class="field">Webhook link <input id="optHook" type="url" autocomplete="off" spellcheck="false" placeholder="https://discord.com/api/webhooks/…"></label>
+            <label class="check"><input id="optHookGames" type="checkbox"> Post my game results and rank-ups</label>
+            <label class="check"><input id="optHookClips" type="checkbox"> Post my clips (under 10 MB)</label>
+            <div class="toolbar"><button id="hookTest" class="btn small" type="button">Send a test post</button><span id="hookNote" class="hint" role="status"></span></div>
+          </section>
+        </div>
+      </div>
+      <div class="setsec" data-sec="look" hidden>
+        <h2 class="stitle">Look</h2>
+        <div class="ovcols">
+          <section class="ovcard" aria-labelledby="h-setsize">
+            <h3 id="h-setsize">Size and theme</h3>
+            <div class="range"><span>App size</span><span></span><input id="optZoom" type="range" min="0.7" max="2" step="0.05" aria-label="App size"><output id="zoomOut"></output></div>
+            <fieldset class="themes"><legend class="hint">Theme</legend>
+              <label class="theme"><input type="radio" name="theme" value="red"><span class="sw" data-theme="red"></span>Red and black</label>
+              <label class="theme"><input type="radio" name="theme" value="league"><span class="sw" data-theme="league"></span>League blue and gold</label>
+              <label class="theme"><input type="radio" name="theme" value="light"><span class="sw" data-theme="light"></span>Light</label>
+              <label class="theme"><input type="radio" name="theme" value="purple"><span class="sw" data-theme="purple"></span>Purple</label>
+              <label class="theme"><input type="radio" name="theme" value="green"><span class="sw" data-theme="green"></span>Green</label>
+              <label class="theme"><input type="radio" name="theme" value="mono"><span class="sw" data-theme="mono"></span>Black and white</label>
+              <label class="theme"><input type="radio" name="theme" value="custom"><span id="customSw" class="sw" data-theme="custom"></span>Custom</label>
+            </fieldset>
+            <div id="customRow" class="toolbar" hidden><label class="check">Background <input id="optCustomBg" type="color"></label><label class="check">Text <input id="optCustomFg" type="color"></label></div>
+            <div class="toolbar"><label class="check">Main colour <input id="optMain" type="color"></label><button id="mainReset" class="btn small" type="button">Use the theme’s colour</button></div>
+            <label class="check"><input id="optThemeAuto" type="checkbox"> Light when my computer is in light mode</label>
+            <label class="check client-only"><input id="optChampLook" type="checkbox"><span><span>Main colour from the champion I’m playing</span><span>Taken from its splash art</span></span></label>
+          </section>
+          <section class="ovcard" aria-labelledby="h-setmotion">
+            <h3 id="h-setmotion">Animations</h3>
+            <label class="field">Animations <select id="optMotion"><option value="auto">Follow Windows</option><option value="on">On</option><option value="reduced">Reduced: short fades, nothing moves</option></select></label>
+            <label class="check"><input id="optMotionGame" type="checkbox"> Pause animations while a game runs (League or Aion 2)</label>
+          </section>
+        </div>
+      </div>
+      <div class="setsec" data-sec="app" hidden>
+        <h2 class="stitle">App</h2>
+        <div class="ovcols">
+          <section class="ovcard" aria-labelledby="h-setapp">
+            <h3 id="h-setapp">App</h3>
+            <label class="check"><input id="optJustLeague" type="checkbox"><span><span>Just League</span><span>Only League’s pages in the sidebar, with Recording and Settings. Rooms, Friends, Remote help, Aion 2, RE4 co-op and voice are off</span></span></label>
+            <label class="check client-only"><input id="optWithLeague" type="checkbox"><span><span>Start with League</span><span>Premade waits in the background from when Windows starts, and opens when League does</span></span></label>
+            <label class="check"><input id="optTest" type="checkbox"><span><span>Use the test version</span><span>New changes reach you here first, before they go live for everyone</span></span></label>
+            <label class="check"><input id="optHello" type="checkbox"><span><span>Let whoever runs Premade and my friends see I have it</span><span>My League accounts, Premade code, voice name and app version, and for whoever runs it, how Premade ran each day and which of its features I used (counts only)</span></span></label>
+          </section>
+          <section id="optPlays" class="ovcard" aria-labelledby="h-plays">
+            <h3 id="h-plays">What you play</h3><p class="ovsub">Aion 2 and RE4 co-op show in the sidebar only if you tick them</p>
+            <label class="check"><input type="checkbox" value="league"> League of Legends or TFT</label>
+            <label class="check"><input type="checkbox" value="aion"> Aion 2</label>
+            <label class="check"><input type="checkbox" value="re4"> Resident Evil 4 co-op</label>
+            <label class="check"><input type="checkbox" value="other"> Something else</label>
+          </section>
+          <section class="ovcard client-only" aria-labelledby="h-setkeys">
+            <h3 id="h-setkeys">Keys <button class="tip" type="button" popovertarget="t-keys" aria-label="About shortcuts">?</button></h3>
+            <div class="keyrow"><span>Show or hide this window</span><kbd id="kShow"></kbd><button class="btn small" type="button" data-key="show">Change</button><span></span></div>
+            <p id="showNote" class="hint"></p>
+          </section>
+          <section class="ovcard" aria-labelledby="h-sethelp">
+            <h3 id="h-sethelp">Help and backup</h3>
+            <div class="toolbar"><button id="setupAgain" class="btn small" type="button">Run setup again</button><button id="installBtn" class="btn small browser-only" type="button" hidden>Install as an app</button><button id="newsBtn" class="btn small" type="button">What's new</button><button id="connLogBtn" class="btn small" type="button">Copy connection log</button><button id="checkBtn" class="btn small" type="button">Check this PC</button><button id="backupBtn" class="btn small" type="button">Back up</button><label class="btn small">Restore<input id="restoreFile" type="file" accept=".json,application/json" hidden></label><button class="tip" type="button" popovertarget="t-backup" aria-label="About backups">?</button></div>
+            <pre id="checkOut" class="checkout" role="status" hidden></pre>
+            <p class="hint phone-only">On a phone, keep Premade on your home screen: Share, then Add to Home Screen on an iPhone, or ⋮, then Add to home screen on Android.</p>
+            <p class="hint browser-only pc-only"><a href="Premade-Setup.exe" download>Download the Windows client</a>: it shares your screen by itself, keeps running at full speed behind League, and adds the overlay, League's own game data and shortcuts that work in game.</p>
+            <p class="hint client-only">Version <span id="appVersion"></span> <button id="updateBtn" class="btn small" type="button" hidden></button>. The app loads the newest page every time it starts and installs its own updates.</p>
+            <p id="perf" class="hint client-only" role="status"></p>
+            <p id="patchNote" class="hint lcu-only" role="status"></p>
+            <p class="hint">Premade isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>
+            <p class="hint"><a href="terms.html" target="_blank" rel="noopener">Terms of Use</a> · <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a></p>
+          </section>
+          <section id="serverBox" class="ovcard" aria-labelledby="h-server" hidden>
+            <h3 id="h-server">Our server</h3>
+            <p id="serverToday"></p>
+            <div><svg id="serverChart" class="chart" viewBox="0 0 600 114" role="img"></svg><div class="chartx"><span id="serverFrom"></span><span>Today</span></div></div>
+            <p class="hint">Players each day for the last two weeks, counted by our connection server (days in UTC), without names or internet addresses. Whoever runs Premade can also see who has it: the League accounts, voice name and app version on each device, and when Premade was first and last opened there.</p>
+            <p id="serverRiot" hidden></p>
+            <p id="serverMore" hidden></p>
+            <p id="serverUse" class="hint" hidden></p>
+            <p id="serverAcct" class="hint" hidden></p>
+            <details id="whoBox" class="noteedit">
+              <summary>Who has Premade, for whoever runs it</summary>
+              <form id="whoForm" class="toolbar"><label class="field">Owner key <input id="whoKey" type="password" autocomplete="current-password" required></label><button class="btn small" type="submit">Show</button></form>
+              <p id="whoNote" class="hint" role="status"></p>
+              <div class="tablewrap" hidden><table class="ready"><thead><tr><th>League accounts</th><th>Voice name</th><th>App</th><th>First opened</th><th>Last seen</th><th>Last day used</th></tr></thead><tbody id="whoRows"></tbody></table></div>
+              <p id="whoUse" class="hint" hidden></p>
+            </details>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" data-view="help" aria-label="Remote help" hidden>
+      <header class="pagehead"><div><h1 class="title">Remote help</h1><p class="sub">Use a friend’s PC from yours, or let a friend use yours, like AnyDesk. No voice room or screen share needed, and their Premade asks them first, every time.</p></div></header>
+      <section class="panel" aria-labelledby="h-helpTo">
+        <h2 id="h-helpTo" class="ph">Control a friend’s PC</h2>
+        <form id="helpForm" class="codeform">
+          <input id="helpCode" inputmode="numeric" maxlength="11" autocomplete="off" spellcheck="false" placeholder="Their code" aria-label="Your friend’s code">
+          <button id="helpGo" class="btn primary">Connect</button>
+        </form>
+        <p class="hint">Or, on League’s Profile, press … next to a friend you play with, then Control their PC. It doesn’t work inside games with anti-cheat or programs run as administrator: they ignore mouse and keys from other apps.</p>
+        <figure id="helpTile" class="screentile" hidden>
+          <figcaption><span id="helpName"></span><span><button id="helpFull" class="btn small" type="button" hidden>Full screen</button> <button id="helpStop" class="btn small" type="button">Cancel</button></span></figcaption>
+          <p id="helpSt" class="hint" role="status"></p>
+          <video id="helpVid" autoplay playsinline muted tabindex="0"></video>
+        </figure>
+      </section>
+      <section class="panel client-only" aria-labelledby="h-helpMe">
+        <h2 id="h-helpMe" class="ph">Let a friend control yours</h2>
+        <p id="helpMine" class="code" hidden></p>
+        <p id="helpMeNote" class="hint" role="status"></p>
+        <div class="toolbar"><button id="helpOffer" class="btn" type="button">Get a code</button></div>
+      </section>
+    </section>
+
+    <section class="view" data-view="record" aria-label="Recording" hidden>
+      <header class="pagehead"><div><h1 class="title">Recording</h1><p class="sub">Grab your screen, or let Premade hold on to the last part in case something good happens.</p></div></header>
+      <section id="recBox" class="panel" aria-labelledby="h-rec">
+        <h2 id="h-rec" class="ph">Record your screen <button class="tip" type="button" popovertarget="t-rec" aria-label="About recording your screen">?</button></h2>
+        <div class="recgrid">
+          <div class="recstage">
+            <button id="recBtn" class="btn recbig" type="button">Record</button>
+            <output id="recTime" class="rectime">0:00</output>
+            <p id="recNote" class="hint" role="status"></p>
+          </div>
+          <div class="setrows">
+            <div class="setrow"><div><b>With my mic</b><small>Your voice lands on its own track, so you can drop it later.</small></div><label class="check"><input id="optRecMic" type="checkbox"> <span class="sr">With my mic</span></label></div>
+            <div class="setrow"><div><b>Quality</b><small id="recQNote"></small></div><label class="field"><span class="sr">Quality</span> <select id="optRecQ" class="pillsel"><option value="720">720p</option><option value="1080">1080p</option><option value="1440">1440p</option></select></label></div>
+            <div class="setrow"><div><b>Frame rate</b><small>60 is the sweet spot for League.</small></div><label class="field"><span class="sr">Frame rate</span> <select id="optRecFps" class="pillsel"><option value="30">30 fps</option><option value="60">60 fps</option><option value="120">120 fps</option></select></label></div>
+            <div class="setrow"><div><b>Each Aion 2 dungeon run</b><small>Records Aion 2’s window from entering a dungeon until you leave it, and a boss fight anywhere else.</small></div><label class="check"><input id="optAionRec" type="checkbox"> <span class="sr">Record each Aion 2 dungeon run</span></label></div>
+            <div class="setrow"><div><b>Keep only the boss fights</b><small>When a run ends, its video is cut down to the boss fights. Off: the whole run, with each fight marked.</small></div><label class="check"><input id="optAionBoss" type="checkbox"> <span class="sr">Keep only the boss fights</span></label></div>
+            <div class="setrow keyrow"><div><b>Record key</b><small>Starts and stops without leaving the game.</small></div><kbd id="kRec"></kbd><button class="btn small" type="button" data-key="rec">Change</button></div>
+          </div>
+        </div>
+      </section>
+      <section id="anyBox" class="panel" aria-labelledby="h-any">
+        <h2 id="h-any" class="ph">Clip anywhere <button class="tip" type="button" popovertarget="t-any" aria-label="About clipping anywhere">?</button></h2>
+        <label class="check"><input id="optClipsAll" type="checkbox"> Keep the last part of my screen in any app or game, so “Premade, clip that” and the clip key save a clip</label>
+        <p id="anyNote" class="hint" role="status"></p>
+        <div id="anyGrid" class="clips"></div>
+      </section>
+      <section class="panel" aria-labelledby="h-recs">
+        <h2 id="h-recs" class="ph">Your recordings</h2>
+        <p id="recsNote" class="hint"></p>
+        <ul id="recList" class="clips vidlist"></ul>
+        <div class="toolbar"><button id="recsFolder" class="btn small" type="button">Open the folder</button></div>
+      </section>
+    </section>
+
+    <section class="view" data-view="val" aria-label="Valorant" hidden>
+      <header class="pagehead"><div><h1 class="title">Valorant</h1></div></header>
+      <div class="clipstrip" aria-label="Valorant clip settings">
+        <span class="keyrow"><span class="hint">Clip key</span><kbd id="kValClip"></kbd><button class="btn small" type="button" data-key="clip">Change</button></span>
+      </div>
+      <section class="panel" aria-labelledby="h-val">
+        <h2 id="h-val" class="ph">Your matches</h2>
+        <p id="valNote" class="hint"></p>
+        <div id="valGrid" class="cgames"></div>
+      </section>
+    </section>
+
+    <section class="view" data-view="re4" aria-label="RE4 co-op" hidden>
+      <header class="pagehead"><div><h1 class="title">RE4 co-op</h1><p class="sub">Play RE4 (2023) with friends through the co-op mod’s Direct Connect, over Tailscale (free, and it gets through any router) instead of the mod’s server. One of you hosts and invites the others. This page checks every part on this PC, backs up your saves and starts the game.</p></div><p id="re4Role" class="ph"></p></header>
+      <section id="re4SetupBox" class="panel" aria-labelledby="h-re4Setup" hidden>
+        <h2 id="h-re4Setup" class="ph">Set up this PC</h2>
+        <p class="hint">To host: one button installs Tailscale if it’s missing, blocks the co-op mod’s own server and lets only your friends reach the game’s port. Windows asks for permission once. Then sign in to Tailscale (a Google or Microsoft account works).</p>
+        <p id="re4FwNote" class="hint" hidden>Windows Firewall is off on this PC, so the firewall rules won’t do anything until it’s on (Windows Security, Firewall &amp; network protection). If another security app does your firewall, block 2.25.197.34 there.</p>
+        <div class="toolbar"><button id="re4Setup" class="btn primary" type="button">Set up to host (Windows asks once)</button></div>
+        <div id="re4JoinPart">
+          <p class="hint">To join a friend who hosts: paste the invite they sent you. It installs Tailscale if it’s missing and blocks the co-op mod’s own server after one Windows prompt, then opens your host’s share in the browser: sign in to Tailscale there and accept it.</p>
+          <div class="toolbar"><label class="field re4grow">Invite from your host <input id="re4Code" type="password" autocomplete="off" spellcheck="false" placeholder="RE4COOP2…"></label><button id="re4Join" class="btn primary" type="button">Join</button></div>
+        </div>
+      </section>
+      <section id="re4Friends" class="panel" aria-labelledby="h-re4Friends" hidden>
+        <h2 id="h-re4Friends" class="ph">Friends</h2>
+        <div id="re4FriendList" class="re4rows"></div>
+        <div class="toolbar"><label class="field">Invite a friend <select id="re4Pick"></select></label><label id="re4NameField" class="field re4grow" hidden>Their name <input id="re4Name" maxlength="40" autocomplete="off" placeholder="Their name"></label></div>
+        <div class="toolbar"><button id="re4Share" class="btn small" type="button">1. Share this PC in Tailscale</button><label class="field re4grow">2. Paste Tailscale’s invite link <input id="re4Link" type="password" autocomplete="off" spellcheck="false" placeholder="https://login.tailscale.com/…"></label><button id="re4Invite" class="btn" type="button">3. Make the invite</button></div>
+        <div id="re4InviteBox" class="toolbar" hidden><label class="field re4grow">Their invite: send it in a private message <input id="re4InviteCode" readonly spellcheck="false"></label><button id="re4Copy" class="btn small" type="button">Copy</button></div>
+      </section>
+      <section id="re4HostBox" class="panel" aria-labelledby="h-re4Host" hidden>
+        <h2 id="h-re4Host" class="ph">Your host</h2>
+        <div id="re4HostRow" class="re4rows"></div>
+        <div class="toolbar"><label class="field re4grow">A new invite from your host? <input id="re4NewCode" type="password" autocomplete="off" spellcheck="false" placeholder="Paste what your host sent"></label><button id="re4Update" class="btn" type="button">Update</button></div>
+      </section>
+      <div class="re4grid">
+        <section class="panel" aria-labelledby="h-re4Conn"><h2 id="h-re4Conn" class="ph">Connection</h2><div id="re4Conn" class="re4rows"></div><button id="re4SignIn" class="btn primary small" type="button" hidden>Sign in to Tailscale</button></section>
+        <section class="panel" aria-labelledby="h-re4Priv"><h2 id="h-re4Priv" class="ph">Privacy</h2><div id="re4Priv" class="re4rows"></div></section>
+        <section class="panel" aria-labelledby="h-re4Game"><h2 id="h-re4Game" class="ph">Game</h2><div id="re4Game" class="re4rows"></div></section>
+      </div>
+      <section class="panel" aria-label="Saves">
+        <div class="toolbar"><span id="re4Saves" class="re4rows re4grow"></span><button id="re4Backup" class="btn small" type="button">Back up now</button><button id="re4Backups" class="btn small" type="button">Open backups</button></div>
+      </section>
+      <div class="toolbar"><button id="re4Play" class="btn primary re4play" type="button">Play</button><span id="re4Note" class="hint" role="status"></span></div>
+      <section id="re4CharBox" class="panel" aria-labelledby="h-re4Char" hidden><h2 id="h-re4Char" class="ph">In the game</h2><div id="re4InGame" class="re4rows"></div>
+        <div class="toolbar"><label class="field">Play as <select id="re4Char"><option>Default</option><option>Leon</option><option>Ada</option><option>Ashley</option><option>Luis</option><option>HUNK</option><option>Wesker</option></select></label><button id="re4CharGo" class="btn small" type="button">Switch</button></div>
+        <p class="hint">Uses the character swap in ClayBTV’s Multiplayer Mod, no lobby needed: load into your game, pick here, then Direct Connect. Pick once and stay, since every switch reloads the game’s sounds and animations.</p></section>
+      <p class="hint">Their mod is <a href="https://www.nexusmods.com/residentevil42023/mods/6539" target="_blank" rel="noopener">Multiplayer Mod by ClayBTV</a>, adjusted for Premade so it goes on as Guest by itself and connects you over Direct Connect, and shared here under its Nexus permissions with credit to its creator. If it isn’t in your Downloads, Premade brings the same files from its own site, plus <a href="https://github.com/praydog/REFramework" target="_blank" rel="noopener">REFramework</a> (MIT) if the game doesn’t have it, and checks every one first.</p>
+      <section class="panel" aria-labelledby="h-re4Next"><h2 id="h-re4Next" class="ph">Next, in the game</h2><ol id="re4Steps" class="re4steps"></ol></section>
+      <div class="toolbar"><button id="re4Remove" class="btn small" type="button" hidden>Remove from this PC</button></div>
+    </section>
+
+    <section class="view" data-view="aion" aria-label="Aion 2" hidden>
+      <header class="pagehead"><div><h1 class="title">Aion 2</h1><p class="sub">Your group tracker: characters, gear and Abyss fights.</p></div></header>
+      <iframe id="aionFrame" title="Aion 2 group tracker"></iframe>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <button id="muteBtn" class="sb rooms-only" type="button" aria-pressed="false" data-state="on" title="Mute or unmute your mic"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg><span>Mic on</span></button>
+    <button id="sbVersion" class="sb pc-only" type="button" title="What's new"></button>
+    <a id="sbTest" class="sb new test-only" href="../">Test version: back to normal</a>
+    <a id="getNew" class="sb new" href="Premade-Setup.exe" download hidden>New app version: get the installer</a>
+  </footer>
+</div>
+
+<div id="wtBox" class="wtbox" hidden>
+  <div class="wtvid"><div id="wtPlayer"></div></div>
+  <div class="wtbar">
+    <button id="wtPlay" class="btn small" type="button">Pause</button>
+    <span id="wtTime" class="wttime">0:00</span><input id="wtSeek" type="range" min="0" max="0" step="1" value="0" aria-label="Where in the video"><span id="wtDur" class="wttime">0:00</span>
+    <button id="wtNext" class="btn small" type="button">Next</button>
+    <select id="wtSpeed" aria-label="Speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+    <button id="wtCc" class="btn small" type="button" aria-pressed="false" title="Captions (yours only)">CC</button>
+    <label class="wtvol" title="The video’s volume (yours only)">🔊<input id="wtVol" type="range" min="0" max="100" value="70" aria-label="Video volume (yours only)"></label>
+    <button id="wtFull" class="btn small" type="button">Full screen</button>
+  </div>
+  <div class="wtmini"><span id="wtGrip" class="wtgrip" title="Drag to another corner" aria-hidden="true">⠿</span><button id="wtMiniPlay" class="btn small" type="button">Pause</button><button id="wtBack" class="btn small" type="button">Back to the room</button><button id="wtClose" class="btn small" type="button">Close</button></div>
+</div>
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+
+<dialog id="setup" class="wizard" aria-labelledby="wTitle">
+  <div class="wz">
+    <ol class="steps" aria-hidden="true"><li></li><li></li><li></li><li></li></ol>
+    <section class="step" data-step="1">
+      <span class="eyebrow">Step 1 of 4</span>
+      <h2 id="wTitle" class="title">Welcome to Premade</h2>
+      <label class="field">What should friends call you? <input id="wName" maxlength="24" autocomplete="nickname"></label>
+      <div class="field"><span>How will you use Premade?</span>
+        <div id="wUse" class="choices">
+          <button class="choice" type="button" data-use="rooms" aria-pressed="false"><b><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>With friends in rooms</b><span>Voice rooms, screen share and games with your friends, plus everything for League.</span></button>
+          <button class="choice" type="button" data-use="league" aria-pressed="false"><b><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M14.5 6.5 18 3h3v3l-3.5 3.5M5 14l4 4M7 17l-3 3M3 19l2 2"/></svg>Just League</b><span>Only League’s pages: profile, champ select, overlay, stats and clips. No rooms in the way.</span></button>
+        </div>
+      </div>
+      <fieldset id="wPlays" class="field" hidden><legend>What do you play?</legend>
+        <label class="check"><input type="checkbox" value="league"> League of Legends or TFT</label>
+        <label class="check"><input type="checkbox" value="aion"> Aion 2</label>
+        <label class="check"><input type="checkbox" value="re4"> Resident Evil 4 co-op</label>
+        <label class="check"><input type="checkbox" value="other"> Something else</label>
+      </fieldset>
+      <p id="wJustHint" class="hint" hidden>Your sidebar will hold only League’s pages, without voice. Rooms come back any time in Settings, App.</p>
+    </section>
+    <section class="step" data-step="2" hidden>
+      <span class="eyebrow">Step 2 of 4</span>
+      <h2 class="title">Test your mic</h2>
+      <p class="hint">Press Test mic, talk, and watch the bar. Use headphones so others don't hear themselves through your mic.</p>
+      <div id="wMic"></div>
+    </section>
+    <section class="step" data-step="3" hidden>
+      <span class="eyebrow">Step 3 of 4</span>
+      <h2 class="title">Check your screen</h2>
+      <p class="hint">Open a game of League (the Practice Tool works), then share the screen it's on. This checks that your minimap can be found.</p>
+      <div id="wScreens"></div>
+      <div class="toolbar"><button id="wShare" class="btn primary" type="button">Check my screen</button></div>
+      <div class="wcheck"><canvas id="wMini" width="160" height="160" hidden></canvas><p id="wScreen" role="status"></p></div>
+    </section>
+    <section class="step" data-step="4" hidden>
+      <span class="eyebrow">Step 4 of 4</span>
+      <div id="wRooms" class="wz4">
+      <h2 class="title">Get in a room with your friends</h2>
+      <p>Create a room and send your friends its code, or type the code a friend sent you.</p>
+      <div class="toolbar"><button id="wCreate" class="btn primary" type="button">Create a room</button><form id="wJoin" class="codeform"><input id="wCode" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Code" aria-label="Room code"><button class="btn">Join</button></form></div>
+      <p id="wLeague" class="hint">In League you don't need a code: start a game and you join your game's room by itself, where teammates get louder as you walk up to them.</p>
+      <p class="hint">You can change your name and mic later in Settings, Voice.</p>
+      </div>
+      <div id="wLol" class="wz4" hidden>
+      <h2 class="title">Set up League</h2>
+      <label class="check client-only"><input id="wWithLeague" type="checkbox"> Start with League: Premade waits in the background from when Windows starts, and opens when League does</label>
+      <div class="field client-only"><span>What the overlay shows in your games</span>
+        <div id="wLooks" class="looks" role="group" aria-label="Overlay presets"><button class="look" type="button" data-preset="light" aria-pressed="false"><b>Light</b><span>Voice, timers and popups</span></button><button class="look" type="button" data-preset="full" aria-pressed="false"><b>Full</b><span>Everything for climbing</span></button><button class="look" type="button" data-preset="learning" aria-pressed="false"><b>Learning</b><span>Tips and a coach for new players</span></button></div>
+      </div>
+      <p class="hint">Change these later in Settings, Overlay and App. Your rank goal is in Stats.</p>
+      </div>
+    </section>
+    <footer><button id="wSkip" class="btn ghost" type="button">Skip setup</button><button id="wBack" class="btn" type="button" hidden>Back</button><button id="wNext" class="btn primary" type="button">Next</button></footer>
+  </div>
+</dialog>
+
+<dialog id="captureDlg" class="wizard" aria-labelledby="captureTitle">
+  <div class="wz">
+    <h2 id="captureTitle" class="title">Share a screen or app</h2>
+    <p class="hint">Choose a display or an open app/window to share with your room.</p>
+    <div id="captureGrid" class="screengrid"></div>
+    <footer><button id="captureCancel" class="btn" type="button">Cancel</button></footer>
+  </div>
+</dialog>
+
+<dialog id="histDlg" class="wizard" aria-labelledby="histTitle">
+  <div class="wz">
+    <h2 id="histTitle" class="ph"></h2>
+    <p id="histWho" class="hint"></p>
+    <ol id="histLog" class="chatlog roomchat" data-empty="No messages in this session."></ol>
+    <div class="toolbar"><button id="histDel" class="btn small" type="button">Delete this session</button> <button id="histClose" class="btn primary" type="button">Close</button></div>
+  </div>
+</dialog>
+<dialog id="clipDlg" class="wizard viewer" aria-labelledby="clipTitle">
+  <div class="wz">
+    <header class="vhead"><h2 id="clipTitle" class="ph"></h2><button id="clipClose" class="vx" type="button" aria-label="Close" data-i="x"></button></header>
+    <div id="player" class="vplayer" data-paused>
+      <video id="clipVideo" playsinline crossorigin="anonymous"></video><canvas id="edView" hidden></canvas>
+      <div class="pbar">
+        <div id="pLine" class="pline"><i id="pFill"></i></div>
+        <button id="pPlay" class="pbtn" type="button" aria-label="Play"></button><span id="pTime">0:00 / 0:00</span>
+        <span class="grow"></span>
+        <button id="pMute" class="pbtn" type="button" aria-label="Mute"></button><input id="pVol" type="range" min="0" max="1" step="0.05" value="1" aria-label="How loud you hear it">
+        <button id="pFull" class="pbtn" type="button" aria-label="Full screen" data-i="full"></button>
+      </div>
+    </div>
+    <div id="tl" class="tl" hidden>
+      <div id="tlMarks" class="tlmarks"></div>
+      <div id="tlAll" class="tlall" hidden><i id="tlAllWin"></i><b id="tlAllCut"></b></div>
+      <div id="tlView" class="tlview">
+        <div id="tlRuler" class="tlruler"></div>
+        <div id="tlStrip" class="tlstrip"><canvas id="tlShots" width="1280" height="72"></canvas><div id="tlSel" class="tlsel"><span class="h a" title="Drag: where the cut starts"></span><span class="h b" title="Drag: where the cut ends"></span></div></div>
+        <div class="tlcut"><span id="trimFromOut"></span><span id="trimToOut"></span></div>
+        <div id="tlHead" class="tlhead"></div>
+      </div>
+    </div>
+    <div class="trim">
+      <span>Start</span><input id="trimFrom" type="range" min="0" max="1" step="0.1" value="0" aria-label="Where the cut starts">
+      <span>End</span><input id="trimTo" type="range" min="0" max="1" step="0.1" value="1" aria-label="Where the cut ends">
+    </div>
+    <div class="vtools">
+      <button class="vtool" type="button" data-tool="cut" data-i="cut" aria-pressed="true">Cut</button><button class="vtool" type="button" data-tool="speed" data-i="speed">Speed</button><button class="vtool" type="button" data-tool="shape" data-i="crop">Shape</button><button class="vtool" type="button" data-tool="text" data-i="text">Text</button><button class="vtool" type="button" data-tool="sound" data-i="wave">Sound</button>
+      <span class="grow"></span>
+      <button id="edReset" class="vtool" type="button" data-i="reset">Reset</button><button id="trimSave" class="btn primary" type="button">Save clip</button>
+    </div>
+    <div class="vopts" data-opt="cut">
+      <label class="vf">Start <input id="cutA" class="vtime" inputmode="decimal" aria-label="Start, in minutes and seconds"></label>
+      <label class="vf">End <input id="cutB" class="vtime" inputmode="decimal" aria-label="End, in minutes and seconds"></label>
+      <button id="cutHereA" class="btn small" type="button" data-i="from">Start here</button><button id="cutHereB" class="btn small" type="button" data-i="to">End here</button><button id="cutPlay" class="btn small" type="button" data-i="play">Play the cut</button>
+      <output id="cutLen" class="vend"></output>
+    </div>
+    <div class="vopts" data-opt="speed" hidden>
+      <span class="vpills"><button class="vpill" type="button" data-speed="0.25">0.25×</button><button class="vpill" type="button" data-speed="0.5">0.5×</button><button class="vpill" type="button" data-speed="1">1×</button><button class="vpill" type="button" data-speed="1.5">1.5×</button><button class="vpill" type="button" data-speed="2">2×</button></span>
+      <span class="vend">It plays at this speed now, and the clip is saved at it.</span>
+    </div>
+    <div class="vopts" data-opt="shape" hidden>
+      <button class="vshape" type="button" data-shape="0"><i style="--a: 1.78"></i>As recorded</button><button class="vshape" type="button" data-shape="1"><i style="--a: 1"></i>Square 1:1</button><button class="vshape" type="button" data-shape="0.5625"><i style="--a: .5625"></i>Phone 9:16</button><button class="vshape" type="button" data-shape="0.8"><i style="--a: .8"></i>Instagram 4:5</button>
+      <label class="vf">Zoom <input id="edZoom" type="range" min="1" max="3" step="0.1" value="1"> <output id="edZoomOut" class="vnum">1.0×</output></label>
+      <span class="vend">Drag to place it</span>
+    </div>
+    <div class="vopts" data-opt="text" hidden>
+      <label class="vf">Caption <input id="edText" maxlength="80" placeholder="A caption on the video"></label>
+      <span class="vf">Size <span class="vpills"><button class="vpill" type="button" data-size="0.05">Small</button><button class="vpill" type="button" data-size="0.08">Medium</button><button class="vpill" type="button" data-size="0.11">Big</button></span></span>
+      <span class="vend">Drag it on the video to place it</span>
+    </div>
+    <div class="vopts" data-opt="sound" hidden>
+      <label class="vf">Clip volume <input id="edVol" type="range" min="0" max="2" step="0.05" value="1"> <output id="edVolOut" class="vnum">100%</output></label>
+      <button id="edMute" class="vpill" type="button" aria-pressed="false">Mute the clip</button>
+      <span class="vend">Your mic and the game are one sound in a clip</span>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="champDlg" class="wizard viewer" aria-labelledby="champDlgTitle">
+  <div class="wz">
+    <div class="who"><img id="champDlgPic" class="pic0" alt=""><h2 id="champDlgTitle" class="title"></h2></div>
+    <div id="champDlgBody" class="champpage"></div>
+    <footer><button id="champDlgClose" class="btn primary" type="button">Close</button></footer>
+  </div>
+</dialog>
+
+<dialog id="helpDlg" class="wizard" aria-labelledby="helpTitle">
+  <div class="wz">
+    <h2 id="helpTitle" class="title"></h2>
+    <ul id="helpList" class="helplist"></ul>
+    <footer><button id="helpCopy" class="btn" type="button">Copy connection details</button><button id="helpAsk" class="btn" type="button">Check again</button><button id="helpClose" class="btn primary" type="button">Close</button></footer>
+  </div>
+</dialog>
+
+<dialog id="newsDlg" class="wizard" aria-labelledby="newsTitle">
+  <div class="wz">
+    <h2 id="newsTitle" class="title">What's new</h2>
+    <p id="newsVersion" class="hint"></p>
+    <div id="newsList"></div>
+    <footer><button id="newsClose" class="btn primary" type="button">Close</button></footer>
+  </div>
+</dialog>
+
+<dialog id="flashDlg" class="wizard flashdlg" aria-labelledby="flashTitle">
+  <div class="wz">
+    <h2 id="flashTitle" class="title">Flash check</h2>
+    <div id="flashOne">
+      <p id="flashOf" class="hint"></p>
+      <canvas id="flashCv" width="480" height="300" aria-label="The light, replayed slowly"></canvas>
+      <div id="flashKeys" class="flkeys"><button class="btn" type="button" data-m="enemy"><kbd>1</kbd> Enemy</button><button class="btn" type="button" data-m="ally"><kbd>2</kbd> Ally</button><button class="btn" type="button" data-m="mine"><kbd>3</kbd> Mine</button><button class="btn" type="button" data-m="no"><kbd>4</kbd> Not Flash</button><button class="btn" type="button" data-m="unsure"><kbd>5</kbd> Not sure</button></div>
+      <p id="flashSaid" class="flsaid" aria-live="polite"></p>
+    </div>
+    <div id="flashEnd" hidden></div>
+    <footer><button id="flashClose" class="btn primary" type="button">Close</button></footer>
+  </div>
+</dialog>
+
+<dialog id="updDlg" class="wizard" aria-labelledby="updTitle">
+  <div class="wz">
+    <h2 id="updTitle" class="title">App update</h2>
+    <p class="hint">A new version of the Premade app is downloaded. Restart now to use it, or it installs when you quit.</p>
+    <footer><button id="updLater" class="btn" type="button">Later</button><button id="restartBtn" class="btn primary" type="button" autofocus hidden>Update ready: restart</button></footer>
+  </div>
+</dialog>
+
+<dialog id="patchDlg" class="wizard" aria-labelledby="patchDlgTitle">
+  <div class="wz">
+    <h2 id="patchDlgTitle" class="title"></h2>
+    <p id="patchDlgNote" class="hint"></p>
+    <div id="patchDlgList" class="patchlist"></div>
+    <footer><button id="patchDlgGo" class="btn" type="button">See Patch changes</button><button id="patchDlgClose" class="btn primary" type="button">Close</button></footer>
+  </div>
+</dialog>
+
+<div id="t-code" class="tipbox" popover>Friends can join by choosing an open room on the Rooms page, typing this code on the site or in the Windows client, or opening your invite link. Rooms you create are listed while they are active and unlocked. Everyone in the same game should be in the same room.</div>
+<div id="t-range" class="tipbox" popover>How far away you can hear other champions, in game units; 1,350 is about how far a champion sees. It starts at 1,200. Voices fade to silent at the edge, the way Fade says. It only changes what you hear.</div>
+<div id="t-fade" class="tipbox" popover>How voices fade as their champions move away; all of them reach silence at the edge of your hearing range. Normal: full volume up to two thirds of the range, then down to silent. Gentle: quieter little by little from close by. Realistic: like real sound, half as loud each time the distance doubles. Sharp: full volume until just before the edge. The dashed ring on the map shows where the fade starts.</div>
+<div id="t-status" class="tipbox" popover>Where everyone is in League, as the desktop app sees it: in the client, in a lobby, finding a match, in champ select, loading or in game. Players on the website show as not known, or in game once their minimap is tracked. Before a game everyone hears everyone; with League mode on, once it starts you only hear players close to you on the map.</div>
+<div id="t-track" class="tipbox" popover>Sharing your screen lets the page read your minimap and follow your champion's icon, so your camera can roam. It learns which icon is yours from your camera: early in a game, hold Space for a couple of seconds while you walk, or play with the camera locked. If the gold circle isn't on you, press Not my champion. In the Windows client it knows your champion from League itself.</div>
+<div id="t-screens" class="tipbox" popover>While you share your screen, everyone in the room sees it in their room, straight from your PC. Games don’t change that: everyone keeps seeing it. You’re told who’s watching. Turn it off and your screen isn’t shown to anyone; you still see theirs. Hide on someone’s screen hides it until you press Show screen on their card.</div>
+<div id="t-lock" class="tipbox" popover>Only the host can hide the room: whoever made it, or once they leave, the player listed first (their card says host). A hidden room leaves Open voice rooms, and only the friends the host ticks under Who can see it find it there, with a Join button. It also gets a password: friends already in stay in, and anyone joining with just the code has to type it. The invite link and Invite include it, and it stays hidden until everyone leaves. Untick a friend who's in the room and they stay, but the password changes, so they can't come back once they leave. The host can also remove someone, which changes the password the same way. Our server checks the password too, so nobody without it gets through to anyone in the room. The host can also mute a noisy mic for everyone (Mute for all on a card), and that player sees why.</div>
+<div id="t-league" class="tipbox" popover>On: once a League game starts, you hear each other by where your champions are, the room shows the game layout and Game mode works. Off: everyone hears everyone at full volume, in games too, and your shared screen stays as it is. The host picks for everyone, and it stays that way between games. The room Premade makes for a game starts with it on.</div>
+<div id="t-mode" class="tipbox" popover>The host picks the mode for everyone in the room. It works while League mode (at the top of the room) is on. <b>Classic</b>: proximity chat, nothing else. <b>Legends</b>: your voice changes with the game: deep and booming with Baron, fiery with Elder, your team's dragon soul, a big metal shell with Herald, buzzing with Voidgrubs, crumbling stone when your team takes a tower, a super minion's when it takes an inhibitor, bigger on a killing spree, a cocky echo after a steal, a stadium echo on an Ace, and cheering or gloomy after the game. <b>Immersive</b>: hollow and spooky while dead, watery in the river, a whoosh when you're really fast. <b>Gibberish</b>: the other team comes out as scrambled nonsense. <b>Voice swap</b>: every voice comes from someone else's spot on the map, reshuffled now and then, with a warning first and a reveal after. <b>Showdown</b>: when you and one enemy are alone near each other, everyone else fades, so you hear only each other. <b>Chaos</b>: Legends, Immersive and Gibberish at once. Everything but the river voice and Voice swap needs League's own data, so the desktop app. In Voice swap you can also guess who's behind each voice: right guesses score at each reveal.</div>
+<div id="t-studio" class="tipbox" popover>Clearer, fuller sound for a good mic with headphones. It turns off the browser's echo cancelling, noise cutting and volume levelling, and sends your voice at 96 kbps instead of 80, which uses a bit more internet. Without headphones, others may hear themselves echo.</div>
+<div id="t-denoise" class="tipbox" popover>An AI filter (RNNoise) that takes keyboard clicks, fans and background noise out of your mic while keeping your voice. Turn it off if your voice sounds robotic.</div>
+<div id="t-atten" class="tipbox" popover>Like Discord’s attenuation: while a friend you can hear is talking, every other app’s sound, your game too, goes down by this much, and back up a second after they stop. Unlike Windows’ own setting it only happens while someone talks. Desktop app only.</div>
+<div id="t-gate" class="tipbox" popover>Others only hear you while your mic is louder than this. Talk normally and watch the bar, then raise the gate until typing and background noise stay below it but your voice doesn't. Or press Set the gate for me and stay quiet for 3 seconds: it listens to your room and puts the gate just above its noise.</div>
+<div id="t-out" class="tipbox" popover>Where everyone's voices come out. Using Wave Link? Pick its Voice Chat channel here, the same way you would in Discord.</div>
+<div id="t-voiceclip" class="tipbox" popover>When it's on, the app listens to your mic during games for “Premade, clip that” and your own phrase, and saves a clip as the clip key does, even while you're muted. The speech recognition (Vosk) runs on this computer: nothing you say is sent anywhere or kept. The first time it downloads its English speech model, about 40 MB, and during games it takes about 200 MB of memory. Your own phrase: press Record my phrase and say it, or type it, in English, with at least two words you wouldn't say by accident.</div>
+<div id="t-keys" class="tipbox" popover>Shortcuts need Ctrl, Alt or Shift with a letter, number or F key, so they don't clash with League. The Windows client catches them while League is in front; a browser only while this page is.</div>
+<div id="t-ptt" class="tipbox" popover>With a push-to-talk key, others only hear you while you hold it. Mouse side buttons work too. In the Windows client it works while League is in front; in a browser only while this page is.</div>
+<div id="t-screen" class="tipbox" popover>The screen the client shares to read your minimap. Pick the one League is on; the overlay shows up on that screen too.</div>
+<div id="t-overlay" class="tipbox" popover>A see-through layer on top of League with what you tick here. League must be in Borderless mode (Settings, Video, Window Mode) for anything to show on top of it. In Where it sits, press Edit layout, then drag a part anywhere on your screen, or drag the rest; Put it back returns the part you picked to where it started. Move it on my screen lets you drag the rest on the League screen itself, and size it by its corner. On the loading screen it shows all ten players, like Porofessor: your team on the left at the top, theirs below, with their rank, their record on their champion and tags, and the tips for your lane on the right (app 1.10). In a game, the overlay shortcut (Keys) shows everyone's rank again; press it again to hide the overlay, and once more to bring it back. The CS counter is your CS a minute against your usual on that champion; League only updates it every 10 CS. My lane is your CS and the gold in your items against the player in your lane on the other team.</div>
+<div id="t-nudge" class="tipbox" popover>For new players, to make glancing at the minimap a habit: “Check your minimap” shows at the top of the screen for 2 seconds, every 10 seconds in your first game with it and a second longer apart each game after that. After 20 games it turns itself off. Summoner's Rift only. It goes by League's clock alone, never by what happens in the game.</div>
+<div id="t-lanebox" class="tipbox" popover>For the first 14 minutes of a Summoner’s Rift game, My lane is a box: each player in your lane (bot: all four, mid and top: you and your lane opponent) with their level, Flash (its time left once it’s timed on the enemy spell strip; yours only while Auto Flash reads your spell keys, your support’s isn’t known), the gold in their items and CS. Below, one line: who hit level 2 first (also at the top of the screen for 5 seconds, read out only with Read them out loud), “Both went back: about 30 s” when their side of the lane went to buy or died, or who’s stronger by levels, Flash and gold in items. League shows no XP, so the level 2 race is known only once someone hits 2. It needs League’s positions, so not in blind pick, and shows only on Summoner’s Rift. With a minimap callout on, it also says when your own jungler walks toward you, like “Jarvan IV coming bot, about 6 s”, never out loud.</div>
+<div id="t-fightcheck" class="tipbox" popover>A minute before Dragon, the Herald and Baron come up, the line at the top of your screen says for 8 seconds: “Dragon in 1:00. Ults 2 of 5 up, their Flash 2 of 5 down”. Ults up are the green dots League shows above your 4 teammates’ portraits, read from your shared screen, plus your own R. Their Flash down are the Flash timers running on your enemy spell strip, whoever started them. Ults are left out until someone on your team is level 6, and when Premade can’t see your teammates’ portraits. Read out only with Read them out loud. Summoner’s Rift only.</div>
+<div id="t-ask" class="tipbox" popover><b>Ask Premade</b>: in a game, say “Premade” and a word. Premade answers out loud in your callouts’ voice, even while you’re muted. Only what Premade already shows; when it doesn’t know, it says so.<div class="asktip"><span class="tag">Dragon</span><span>“Dragon in 3:00”</span><span class="tag">Baron</span><span>“Baron at 20:00”</span><span class="tag">Herald</span><span>“Voidgrubs in 6:00” (or say grubs)</span><span class="tag">their Flash</span><span>“Jinx Flash down, 1:40. The rest up”</span><span class="tag">their ults</span><span>“Malphite ult down, 40 seconds”</span><span class="tag">jungler</span><span>“Lee Sin at their red, 25 seconds ago”</span><span class="tag">buy</span><span>“Infinity Edge, 340 short”</span><span class="tag">winning</span><span>“58 percent, up 2.1k”</span><span class="tag">lane</span><span>“Level 7 against 8, 15 CS ahead”</span><span class="tag">dead</span><span>“Zed back in 22 seconds, Lee Sin in 8 seconds”</span></div></div>
+<div id="t-gankclock" class="tipbox" popover>When their jungler drops off your minimap, a small box by League’s minimap says how many seconds you have before they could walk to you: the shortest way round the walls at their move speed (with boots and items), and about a second sooner while their Flash is up on the enemy spell strip. It counts down, turns red under 5 seconds and says “Could be here” at 0, then goes until you see them again. Before you first see them it counts from their fountain at 0:00, and after they buy something out of sight, from their fountain then. With Faded faces on, their faded face gets a grey outline of everywhere they could have walked since, up to 20 seconds. Walls only: it doesn’t know your team’s wards, so it’s on the careful side. Move it moves and sizes the box. Summoner's Rift only.</div>
+<div id="t-jgcall" class="tipbox" popover>For new players, to learn to watch for the other team’s jungler: when their jungler shows up on your minimap, where they are (“Vi at your red”, “Vi in top river”, “Vi in their bot jungle”) shows at the top of the screen for 3 seconds, and again each time they show up after 10 seconds out of sight. Text only, unless Read them out loud (Callouts, Sound) is on. It reads only your minimap from your screen, so it never knows more than you can see. Summoner's Rift only.</div>
+<div id="t-calls" class="tipbox" popover>Each callout shows at the top of the screen for 3 seconds, the most urgent first. Their jungler heading your way: when your minimap shows their jungler coming toward you. Missing laners: when a player you saw in a lane for a few seconds has been out of sight for 10 seconds, like “Zed missing from mid”. Enemies in your jungle: when they come in, like a level 1 invade, and again after 20 seconds without any. Who’s off your minimap: everyone on their team you can’t see, how long since you last saw them and where they were heading; a dead one shows about when they’re back. In Summoner’s Rift games, Premade reads your minimap from the screen in Settings, League, Screen, by itself, and nothing leaves your computer unless you’re in a voice room. Read them out loud, under Sound, uses your computer’s own voice.</div>
+<div id="t-coach" class="tipbox" popover><b>Enemy timers</b>: during a game, say “Premade, mid flash”, “Premade, top ultimate” (top, jungle, mid, bot or support) or “Premade, their red” (or blue), or tap them on your phone remote, and the countdown shows with the objective timers on the overlay, the Game page and your phone, for everyone in your voice room in that game who has them on. Flash takes 5 minutes and an ultimate its cooldown at their level, less the haste in their items; a buff is back 5 minutes after it’s taken. Tap a running one on your phone to take it off. Premade listens for these phrases on your computer, as it does for clips by voice. <b>Power spikes</b>: “Zed is level 6” at levels 6, 11 and 16, and “Jinx finished Infinity Edge”. <b>Coach</b>: a tip now and then at the top of the screen: when you have the gold for the next item of your build (app 1.15), an objective in 60 seconds, 3 or more of them dead (app 1.15), or 2 levels down on your lane opponent. <b>I’m new</b> adds why, and what to do. <b>Jungle clock</b>: at 2:45, where their jungler likely is when their first clear ends, from their own last games and where your minimap first showed them. Enemy timers are in In game, the rest in Callouts, From the game. These show at the top of the screen (app 1.10), and Read them out loud reads them too.</div>
+<div id="t-customs" class="tipbox" popover><b>Inhouse ladder</b>: every custom game you play to the end with the desktop app counts, for everyone in it: a rating that goes up when you win and down when you lose, more against a stronger team. Everyone in the room shares the games they have, so the ladder is the same for all of you, and Balance teams uses it once two of the room are on it. <b>Fearless series</b> (Room games, the host starts it): in the custom games after it starts, nobody picks a champion already played in it; champ select shows the ones used up.</div>
+<div id="t-auto" class="tipbox" popover>When a game loads, the client joins a room made for that game, so everyone in it with the client hears each other without a code. It never moves you out of a room you joined yourself, or out of a room someone else is in.</div>
+
+<div id="t-tier" class="tipbox" popover><span id="tierTipNote"></span> The strongest champions in each role in high elo: the Challenger and Grandmaster ranked games in Korea, Europe West and North America our server counts from Riot, this patch (with the last one added while this one is new). Games from switches to Emerald and Diamond games in Europe West and North America, once our server has some; below Master the list starts on those when a role has enough of them. A champion's win rate starts from last patch's and moves as this patch's games come in (they count half at 1,000 games), so a lucky streak doesn't top the list. The tier comes from it: S from 51.5%, A from 50.5%, B from 49.5%, C from 48.5%, then D. Point at a win rate for the games behind it. Picked is how many of the games had it in that role. A champion shows once it has 10 games. It starts with S tier (the top 3 when a role has fewer): See more shows every tier. Click one to open its page in that role. An arrow shows a champion rising (▲) or falling (▼) since last patch: its win rate moved more than chance would, with 30 games or more in each patch. Banned is how many of the games had it banned, once our server counts bans.</div>
+<div id="t-try" class="tipbox" popover>Try any draft before you queue. Click a slot or Your bans, then one of its faces or any champion. Each role’s 3 faces are its best picks with everything else on the board, and on their side what beats your team. Your bans start with what beats your team most. Fill both laners of a lane for that matchup: the high elo record, runes, first items and tips. Nothing goes to League, and the board hides during a game, as Riot’s rules ask.</div>
+<div id="t-draft" class="tipbox" popover>The draft: your team on top and theirs below, each champion in its role (theirs are guessed from where each plays in high elo) with its score in this draft (the same number as in its role's list), and each team's total. Pick a role between them to rank every champion for it: Matchups by how it does in high elo against their champion in that lane, with your team's champions and against the rest of theirs, plus what your team lacks, and Balanced by that and its high elo win rate in that role, plus, in your own role, your games in it (3 points at most, −5 for a champion new to you), your mastery on it and your games in it with your duo. For an ADC or a support, Bot lane first counts your lane 4 times the rest of the draft. A score is win rate points above or below 50%, pulled toward what the champions' own win rates would give while there are few games: a champion's win rate starts from last patch's and this patch's counts half at 1,000 games, a lane matchup at 250, and a teammate or an enemy in another lane at 2,000, as our server's games show how much of each is luck. Click a champion to hover it (or ban it on your ban turn), and again on your turn to lock it in. While their laner isn't picked yet, Matchups and Balanced also count how often the champions they may still pick beat it in that lane, so safe blind picks come first. Right-click one to add it to your favorites, which come first. Type anywhere on this page to find a champion, and Enter hovers the first one. High elo is Korea's Challenger and Grandmaster ranked games our server counts from Riot.</div>
+<div id="t-combo" class="tipbox" popover>In a Practice Tool game, the app shows the keys you press on the overlay with the time between them: League's usual keys for your abilities (Q, W, E, R), summoner spells (D, F), items (1 to 7) and right clicks. Keys pressed less than the gap you pick apart make one combo, timed from its first key to its last, and Premade keeps your best time for each combo on each champion. Right clicks show, but moving between casts doesn't make it another combo. Ctrl with a key levels up an ability, so it isn't counted. Premade reads these keys only in Practice Tool games while this is on, the way push to talk reads its key, and keeps only the combos and their times, on this computer.</div>
+<div id="t-jg" class="tipbox" popover>In a Practice Tool game, buy a jungle pet and clear your camps: Premade times each camp you finish by League's game clock, from the gold it gives, and saves your clear once you've done the number of camps you pick. Your best clear on each champion with that many camps is the one each camp is held against, like a speedrun, and your clear's time is the game clock when its last camp is done. Practice Tool's gold buttons and selling items don't count as camps, but taking minions or a kill in between does. Needs app 1.15, which tells the page your gold.</div>
+<div id="t-any" class="tipbox" popover>With it on, the app keeps the last part of your main screen (or the one picked in Settings), with what you hear and your mic, in any app or game, not only League, so the clip key and “Premade, clip that” save a clip wherever you are. Clips from outside League are listed here; League’s stay on the Clips page. They use the clip length and the voice settings in Clip settings, on the Clips page. It takes some of your computer’s power all the time. Saying it works in League games and while a game or another app fills your screen: the speech recognition (about 200 MB of memory) loads then and goes 5 minutes after.</div>
+<div id="t-rec" class="tipbox" popover>Record any screen or app window, like OBS, whenever you like, not only in League: Record (or the Record key, which works while other apps are in front) asks which one, and the same again stops it. It records what you hear, and your mic if you tick it, at the quality and frame rate you pick here (never bigger than the screen or window). It goes in Videos\Premade\Games and is listed on this page, kept until you bin it; it plays here and in any video player, and you can skip around in it and cut it. While Record every match records a game, that game’s video is the recording.</div>
+<div id="t-vids" class="tipbox" popover>With Record every match on (the strip at the top of the Clips page), the app records each game you play, except Practice Tool, at the quality and frame rate in Settings, Clips, Recording (it says how big 30 minutes is). It goes in Videos\Premade\Games as it records. Its highlights come from League's own game events (your kills, multikills and deaths, Aces, Dragons, Barons, Heralds, Voidgrubs, towers and inhibitors): click one to watch it right here, Play highlights to watch them one after another, and Save the cut to keep one as a clip. You can also skip around in it in any video player. Videos older than the days you pick go to the Recycle Bin. It records the screen League is on (Settings, League, Screen) with what you hear and your mic, like clips.</div>
+<div id="t-post" class="tipbox" popover>Once a game is over: how you played against your usual games on that champion (from your last 100), high elo players on it in your role (Korea's Challenger and Grandmaster games our server counts) and your lane opponent, with what stood out; your gold and CS against your lane opponent minute by minute; where you got kills and died; the objectives each team took; then everyone's score, your laning and when everyone bought each item. From Riot's match history and the game's timeline. Riot doesn't allow advice during a game, so it comes after.</div>
+<div id="t-gameplan" class="tipbox" popover>With friends from your League lobby on your team, Premade reads League’s timeline of each of your games together while you’re not playing, and turns them into a plan: when you win (late or early), what to fight for and who to play around. Once all 5 have locked in it shows in champ select and on the loading screen. It needs 20 games together, and a part shows only when 8 games each way differ by 15 points or more. A minute before the objective it names, its words join the fight check line; after the game the report ticks each part Done or Missed, and the Squad page shows how often you win when you follow it. Each friend’s Premade makes its own from the same games; nothing is sent.</div>
+<div id="t-squadcoach" class="tipbox" popover>Each Monday, from last week’s Summoner’s Rift games with a friend from Your squad on your team (10 or more), Premade picks the one habit about deaths and fights that showed up most more often in your losses than in your wins: two of you dying to one gank before 14:00, dying alone after 20:00, dying in the minute before their objective, or fighting for one with 2 or fewer ults up (from the fight check). It needs 3 losses with it and 15 points between losses and wins; otherwise there’s no goal that week. The Squad page shows the goal, a block for each game together this week (green: kept) and your 3 worst moments with it, cut from your match videos and kept as clips.</div>
+<div id="t-remote" class="tipbox" popover>Your phone as a remote for League, on any network, while this app is open on your PC: scan the code with your phone’s camera, or Copy link and open it there. It follows League one screen at a time, in your colours: pick the game and your roles, invite friends and find a match; accept it; go through champ select (picks for you, trades, runes, spells, skins and dodge); and in a game see the score, the objectives and your lane, time their Flash and ultimates and call them missing. Chat has your room’s chat and League chat. It buzzes and rings when a match is found or it’s your turn while the page is open; turn on “Tell me when a match is found” in its Settings for a notification even with its screen off (on an iPhone, open the remote from its home screen icon first). Anyone with the link can use it, so keep it to yourself; New code makes a fresh one.</div>
+<div id="t-league" class="tipbox" popover>The desktop app talks to League's own client on this PC, through the local connection League offers apps. It never reads the game's memory. Accept matches for me waits a moment, then accepts every match found while the app runs. Hover for me hovers the first champion on your list that's free and fits your role as soon as champ select starts, and your ban on your ban turn; you still lock in yourself.</div>
+<div id="t-games" class="tipbox" popover>Games for the whole room, started by the host. <b>Balance teams</b>: two even teams for a custom game, from the inhouse ladder once two of the room are on it (Customs, below), else from everyone's Solo/Duo rank (shared by the desktop app with League; anyone whose rating or rank isn't known counts as the room's average). <b>Role roulette</b>: a random role each, different within each team; in the desktop app, one click puts yours first in League's lobby. <b>Best roles</b>: the same, but each player gets the role they win most in, from their recent Summoner's Rift games (shared by the desktop app with League; a role played fewer than 10 times counts for less). <b>MVP vote</b>: after a game with friends in voice everyone votes for the MVP, and the winner wears a crown on their card next game; the host can also start one. <b>Mock draft</b>: practice a Clash-style draft, bans and picks, 30 seconds a turn; anyone on the side whose turn it is can choose. <b>Room awards</b> come after each game with friends in voice, from talk time and League's scoreboard. <b>Fearless series</b>: custom games where nobody picks a champion already played in the series; champ select shows the ones used up (Customs, below).</div>
+<div id="t-tags" class="tipbox" popover>Tags come from the last 20 games, mastery, level and Riot's ranked flags. Green and red ones are good to know, gold ones are just for fun. A few (kill participation, solo kills, steals, pings) are only in Riot's own match data, so they don't show for games from League's client. Past ranks: League's client tells the desktop app where last season ended and its peak, and this season's peak, for players on your server, and the app keeps yours for when League is closed. Riot doesn't give older seasons, so our server keeps every rank it gets from Riot, season by season, and shows those seasons once they're over. Nothing from other sites.</div>
+<div id="t-tftcode" class="tipbox" popover>Tap a champion to put it on your board, and tap it on the board to take it out. Tap a trait to see only its champions. Copy team code gives TFT’s Team Planner this board; Paste code loads a code you copied. A code holds up to 10 champions, not their items, and only works in the set it was made for.</div>
+<div id="t-tftroll" class="tipbox" popover>The bars are what a shop slot rolls at your level. The rings are your chance of the 2 and 3 star with your gold: each roll costs 2, and the copies you still need are kept back to buy. Copies other players hold of other champions aren’t known, so it’s a little hopeful.</div>
+<div id="t-tftitems" class="tipbox" popover>Tap a component to see the items it makes. A gold ring means you built that item in your last 20 games.</div>
+<div id="t-tftgames" class="tipbox" popover>Newest first, from League’s client on this PC. Traits count when they were on in that game.</div>
+<div id="t-clips" class="tipbox" popover>During a game the app keeps the last part of the screen League is on in memory, with what you hear and your mic. The clip key, saying “Premade, clip that” (Settings, Clips), a double kill or a big moment saves it as a video in Videos\Premade; nothing is saved otherwise. Clips are .mp4, which phones, WhatsApp and Discord play; the first one is .webm while the app fetches FFmpeg to make them. Each game is a row with its clips. Here you can play, cut, rename and save your clips, copy one to paste into a chat, or drag one straight into Discord. Saved clips stay in their game (press Saved to see only them) and are never binned when the folder gets too big. Recording takes some of your computer's power: 720p, 30 fps or turning clips off helps if League stutters. Quality is never more than your screen's size.</div>
+<div id="t-voice" class="tipbox" popover>Faster sends your friends' voices to you in smaller pieces, so they arrive a little sooner; it uses a bit more internet. Less data sends fewer, bigger pieces at a lower quality, both ways, for anyone on slow internet. Changing it reconnects voice for a moment. Whatever you pick, when a friend starts losing some of your voice on the way, it goes to them in lower quality by itself until that stops, without reconnecting.</div>
+<div id="t-record" class="tipbox" popover>Saves what League tells the app during each game (its game data and what champ select and match history said) in Documents\Premade\Test recordings, with every name and account id swapped for Player 1, Player 2 and so on. No voice and no video. Send one to whoever builds the app so new features get tried on a real game. The newest 20 are kept.</div>
+<div id="t-goals" class="tipbox" popover>Everyone in the room who picked a rank goal in the desktop app (Stats, You: Goal), and how close they are: the LP to go, and a bar from where they were when they picked it. It’s shared like your rank, unless that’s off in Settings, League.</div>
+<div id="t-lolchat" class="tipbox" popover>Your League friends’ messages and party invites, through League’s own client: read and answer them here or on the phone remote, and accept or decline an invite. With Show my Premade room on, your League status says “Premade room KAYN” while you’re in a room, and your old status comes back when you leave.</div>
+<div id="t-hook" class="tipbox" popover>In Discord: Server Settings, Integrations, Webhooks, New Webhook. Pick the channel, press Copy Webhook URL and paste it here. Then after each game Premade posts your result there, with your LP and any rank-up, and each clip you save under 10 MB, straight from this PC. Anyone with the link can post in that channel, so keep it to yourself.</div>
+<div id="t-backup" class="tipbox" popover>Back up saves your settings, matchup notes, LP history, game history, reports and clip favorites in one file. Restore loads such a file, on this PC or another, and replaces what's here.</div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
+<script src="camera-box.js"></script>
+<script src="flash-finder.js"></script>
+<script src="terrain.js"></script>
+

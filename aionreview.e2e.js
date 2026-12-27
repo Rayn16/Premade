@@ -2,6 +2,7 @@
 // desktop app: runs kept in lpc-aion-runs (one with Live fight's deaths, one older one with only respawns) show as a
 // strip under their recording (fights, casts, deaths, time against your best, the cast up at a death).
 // Needs playwright and ffmpeg: NODE_PATH=$(npm root -g) node aionreview.e2e.js
+require('./site/join');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

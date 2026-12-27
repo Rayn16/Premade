@@ -2,3 +2,6 @@ node_modules/
 dist/
 .wrangler/
 *.log
+# joined from site/src by site/join.js
+site/index.html
+site/index.html.*.tmp
