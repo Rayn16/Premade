@@ -96,7 +96,7 @@ const shown = (p, sel) => p.evaluate((s) => [...document.querySelectorAll(s)].fi
 
     // Ana's Help on Bo's card: he's on his phone, not someone who forgot to share his screen
     await ana.click('#players li:has-text("Bo") .help');
-    await ana.waitForFunction(() => /They’re on their phone/.test(document.getElementById('helpList').textContent), null, { timeout: 15000 });
+    await ana.waitForFunction(() => /Their mic/.test(document.getElementById('helpList').textContent), null, { timeout: 15000 });
     assert(!/aren’t sharing their screen|They use the website/.test(await ana.textContent('#helpList')), 'no screen-share advice for a phone');
     await ana.click('#helpClose');
 

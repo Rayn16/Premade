@@ -171,7 +171,7 @@ const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: path.j
     await pc.goto(URL_);
     await wait(pc, () => window.lpc, null, 'the page');
     await league({ inGame: false, phase: 'None' });
-    await openPage(pc, 'profile');
+    await pc.evaluate(() => { const n = document.querySelector('.nav[data-view="profile"]'); if (!n.offsetParent) document.getElementById('leagueNav').click(); n.click(); }); // the patch day popup may be over it already
     await wait(pc, () => document.getElementById('proName').textContent === 'Rayan' && lpc.lcu().hist === 28, null, 'your profile');
     // the window itself never scrolls (What's new 199): the match rows' hidden screen-reader lines made it taller, so the
     // wheel slid the whole app, status bar too, up out of the window

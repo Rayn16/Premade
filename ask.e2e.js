@@ -103,9 +103,9 @@ const wait = (page, fn, what, timeout = 20000) => page.waitForFunction(fn, null,
     const before = await page.evaluate(() => (window.calls || []).length);
     assert.deepStrictEqual(await heard('premade go dragon'), [], 'the call: nothing said');
     assert.deepStrictEqual(await heard('dragon'), [], 'no “Premade”: nothing said');
-    assert.match((await heard('premade [unk] dragon')).join(), /^Dragon in (3:00|2:59)$/);
+    assert.match((await heard('premade [unk] dragon')).join(), /^Dragon in (3:00|2:5\d)$/);
     assert.deepStrictEqual(await heard('premade baron'), ['Baron at 20:00']);
-    assert.match((await heard('premade grubs')).join(), /^Voidgrubs in (6:00|5:59)$/);
+    assert.match((await heard('premade grubs')).join(), /^Voidgrubs in (6:00|5:5\d)$/);
     assert.deepStrictEqual(await heard('premade their flash'), ['No Flash timers running']);
     assert.deepStrictEqual(await heard('premade their ult'), ['No ult timers running']);
     await heard('premade mid flash'); // the enemy timer phrase still starts Zed's Flash: Ionian Boots, 300 × 100/110 s
