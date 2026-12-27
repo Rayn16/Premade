@@ -36,7 +36,6 @@ jobs:
         env:
           RIOT_KEY: ${{ secrets.RIOT_KEY }}
           MINUTES: 60
-          SHARE: 0.5 # until our server stops counting: it uses the same key
         run: node data/count.js numbers
       - if: steps.count.outcome == 'success'
         uses: actions/cache/save@v4
