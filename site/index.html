@@ -4377,6 +4377,7 @@ dialog.wizard { transform: scale(var(--from)); }
     attenuate: 0, aionLive: false, aionParty: true, aionRec: true, aionBoss: true, combo: false, comboGap: 1, jgCamps: 6, gameVideo: false, gameHigh: true, recMic: true, clipsAll: false, gameDays: 7, champLook: false, champMain: null,
     ...load('lpc-opts', {}),
   };
+  opts.history = false; // Past sessions and room chat have been hidden since What's new 152: nothing kept while they are
   if (!opts.overlayParts || typeof opts.overlayParts !== 'object') opts.overlayParts = {};
   // the clips folder's limit is on for everyone once (20 GB, Rayan 2026-11-16): after that, Any size stays what you picked
   if (!store.get('lpc-cap20')) { if (!opts.clipCap) opts.clipCap = 20; store.set('lpc-cap20', '1'); }
@@ -5438,7 +5439,6 @@ dialog.wizard { transform: scale(var(--from)); }
     const next = await navigator.mediaDevices.getUserMedia({ audio: { ...(want && ins.some((d) => d.deviceId === want) && { deviceId: { exact: want } }), ...studio } });
     raw = next;
     raw.getAudioTracks()[0].addEventListener('ended', micMoved); // unplugged
-    phone = [];
     if (!ac) {
       ac = new AudioContext({ sampleRate: 48000 }); // what the noise removal works at
       await ac.audioWorklet.addModule(WORKLETS);
@@ -5520,7 +5520,7 @@ dialog.wizard { transform: scale(var(--from)); }
     $('outSel').replaceChildren(new Option('Default', ''), ...outs.map((d, i) => new Option(d.label || `Speakers ${i + 1}`, d.deviceId, false, d.deviceId === outId)));
     $('outRow').hidden = !outs.length || !ac.setSinkId;
     const sink = outs.some((d) => d.deviceId === outId) ? outId : ''; // the speakers you picked, or the default while they're unplugged
-    if (outId && !sink) { outId = ''; store.set('lpc-out', ''); $('outSel').value = ''; $('roomSoundState').textContent = 'Your selected speaker was disconnected; voice is playing through the default output.'; }
+    if (outId && !sink !== outGone) { outGone = !sink; $('roomSoundState').textContent = outGone ? 'Your selected speaker was disconnected; voice plays through the default output until it’s back.' : 'Your selected speaker is back, and voice plays through it again.'; }
     if (ac.setSinkId && ac.sinkId !== sink) ac.setSinkId(sink).catch(() => { $('roomSoundState').textContent = 'Could not switch audio output. Choose another speaker in Settings, Voice.'; });
     return devs;
   }
@@ -5544,7 +5544,7 @@ dialog.wizard { transform: scale(var(--from)); }
   navigator.mediaDevices.addEventListener('devicechange', micMoved);
   navigator.mediaDevices.addEventListener('devicechange', () => { if (raw) listDevices().catch((err) => console.warn('audio output refresh:', err)); });
   // where voices play: another output than the default, like a Wave Link channel (Chrome and the client only)
-  let outId = store.get('lpc-out') || '';
+  let outId = store.get('lpc-out') || '', outGone = false; // outGone: it's unplugged now
   function useOut(picked) {
     if (!ac || !ac.setSinkId || (!outId && !picked)) return;
     ac.setSinkId(outId).catch(() => {
@@ -5552,7 +5552,7 @@ dialog.wizard { transform: scale(var(--from)); }
       if (picked) say('Could not play voices there. Pick another output.');
     });
   }
-  $('outSel').addEventListener('change', (e) => { outId = e.target.value; store.set('lpc-out', outId); useOut(true); });
+  $('outSel').addEventListener('change', (e) => { outId = e.target.value; outGone = false; store.set('lpc-out', outId); useOut(true); });
   function applyMic() {
     if (mic) mic.getAudioTracks()[0].enabled = micOn();
     renderStatus();
@@ -6060,7 +6060,7 @@ dialog.wizard { transform: scale(var(--from)); }
   });
 
   // ---- PC check-up (Settings, App: Check this PC, app 1.43): runs the parts that only a real PC can show, here and in
-  // the app (client.checkup: the screen share sound filter, overlay window, Npcap, the downloader's tools, the drives,
+  // the app (client.checkup: the screen share sound filter, overlay window, Npcap, FFmpeg, the drives,
   // Windows' Communications setting, the app's memory now), and copies a report to paste to whoever builds Premade.
   // Nothing keeps running after it: each test connection, canvas, timer and mic it opens is closed in its finally.
   let pttSeen = 0;
@@ -6198,14 +6198,16 @@ dialog.wizard { transform: scale(var(--from)); }
     let key0 = '';
     try {
       say('Waiting for your microphone…');
-      if (!raw) await getMic();
+      if (!raw) await getMic().catch((err) => { throw { type: /^(NotAllowed|NotFound|NotReadable|Overconstrained|Security)Error$/.test(err.name) ? 'no-mic' : 'mic-setup', err }; });
       say('Joining the room…');
       key0 = await serverKey();
       [peer, slot] = await claimSlot();
     } catch (err) {
       peer = null;
       room = prefix = roomKey = '';
-      return say(!err.type ? 'Voice chat needs a microphone. Plug one in or allow it for this site, then try again.'
+      if (!err.type || err.err) console.warn('joining:', err.err || err);
+      return say(err.type === 'no-mic' ? 'Voice chat needs a microphone. Plug one in or allow it for this site, then try again.'
+        : !err.type || err.type === 'mic-setup' ? 'Something went wrong while joining. Try again, or restart Premade if it keeps happening.'
         : err.type === 'room-full' ? 'This room already has 10 players.'
         : key ? 'Could not reach our server, and rooms with a password need it. Try again later.'
         : 'Could not reach the voice server. Check your connection and try again.');
@@ -6972,12 +6974,7 @@ dialog.wizard { transform: scale(var(--from)); }
   function keepLoad(code) {
     roomKeep = new Map();
     if (!opts.history) return (keepReady = Promise.resolve());
-    const old = Date.now() - HIST_DAYS * 864e5;
-    keepReady = histDo('rooms', 'readwrite', (o) => {
-      const r = o.openCursor(); // rooms you haven't been in for 30 days go
-      r.onsuccess = () => { const c = r.result; if (!c) return; if (!(c.value.at >= old)) c.delete(); c.continue(); };
-      return o.get(code);
-    }, chatDb).then((k) => { if (room === code && k && Array.isArray(k.msgs)) histAdd(k.msgs.slice(-KEEP), true); });
+    keepReady = histDo('rooms', 'readonly', (o) => o.get(code), chatDb).then((k) => { if (room === code && k && Array.isArray(k.msgs)) histAdd(k.msgs.slice(-KEEP), true); });
     return keepReady;
   }
   function keepSave(now) {
@@ -6998,6 +6995,12 @@ dialog.wizard { transform: scale(var(--from)); }
     if (gone.length) await histDrop(gone);
     return all.filter((s) => s.end >= old).sort((a, b) => b.start - a.start);
   }
+  function histClean() { // once at the start: sessions, and rooms you haven't been in, for 30 days go
+    const old = Date.now() - HIST_DAYS * 864e5;
+    histList();
+    histDo('rooms', 'readwrite', (o) => { const r = o.openCursor(); r.onsuccess = () => { const c = r.result; if (!c) return; if (!(c.value.at >= old)) c.delete(); c.continue(); }; }, chatDb);
+  }
+  setTimeout(histClean, 5000);
   async function histDrop(ids) {
     const set = new Set(ids);
     await histDo('sessions', 'readwrite', (o) => { for (const id of set) o.delete(id); });
@@ -7508,9 +7511,10 @@ dialog.wizard { transform: scale(var(--from)); }
       ? (s.sound ? 'Screen audio is being shared with the room.' : audioMode.filter ? 'Starting screen audio without Premade\'s voices.' : 'Screen audio was not selected in the screen picker.')
       : 'Screen audio sharing is off. Turn it on here to share sound.';
     if (audioMode.filter && !s.filteredAudio) {
+      let ctx = null;
       try {
         if (!client || !client.startFilteredAudio) throw new Error('Desktop audio filter unavailable');
-        const ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
+        ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
         const source = `registerProcessor('discord-filtered-audio', class extends AudioWorkletProcessor {
           constructor() { super(); this.q = []; this.cur = null; this.at = 0; this.port.onmessage = (e) => { if (this.q.length < 12) this.q.push(e.data); }; }
           process(_, outputs) {
@@ -7549,6 +7553,7 @@ dialog.wizard { transform: scale(var(--from)); }
         $('roomSoundState').textContent = opts.roomSound ? `Screen audio is being shared with the room, without Premade's voices${audioMode.discord ? ' or Discord' : ''}.` : 'Screen audio is captured, but sharing is off. Turn it on here to share sound.';
       } catch (err) {
         filteredAudioSink = null;
+        if (ctx) ctx.close().catch(() => {});
         if (client && client.stopFilteredAudio) client.stopFilteredAudio();
         notify('The screen audio filter could not start. Screen audio is still shared, but friends may hear themselves.');
         $('roomSoundState').textContent = s.sound ? 'Screen audio is still shared; the filter could not start, so friends may hear their own voices.' : 'Screen audio was not selected in the screen picker.';
@@ -22796,7 +22801,8 @@ dialog.wizard { transform: scale(var(--from)); }
         frLolAt = performance.now();
         const f = await lcuGet('/lol-chat/v1/friends');
         if (Array.isArray(f)) frLol = f.map(frLolOf).filter((x) => RIOT_ID.test(x.riot));
-        if (Array.isArray(f)) store.set('lpc-lolfriends', JSON.stringify(frLol.map((x) => ({ riot: x.riot, st: '', u: x.u, ic: x.ic }))));
+        const kept = JSON.stringify(frLol.map((x) => ({ riot: x.riot, st: '', u: x.u, ic: x.ic })));
+        if (Array.isArray(f) && kept !== store.get('lpc-lolfriends')) { store.set('lpc-lolfriends', kept); if (!profView.hidden) renderProfile(); } // its Friend filter lists them
       }
       if (performance.now() - frAt < 60000) return;
       frAt = performance.now();
@@ -23431,6 +23437,13 @@ dialog.wizard { transform: scale(var(--from)); }
   // ---- what's new in each update: once after it comes out (for those who had the app before), and from Settings or
   // the version in the status bar any time
   const NEWS = [
+    [273, 'December 27: Premade says why it closed, and small fixes', [
+      'When Premade ends without you closing it, the next start writes in its log whether it crashed or something else ended it. Nothing is sent anywhere: Settings, App, Copy connection log has it. It needs the app’s update, 1.60.',
+      'Unplug the speaker you picked and voice moves to the default one, then goes back by itself when you plug it in again. Before, Premade forgot your pick.',
+      '“Voice chat needs a microphone” now shows only when it’s really about your mic.',
+      'The first time Premade reads your League friends, Profile’s Friend filter lists them right away.',
+      'Past sessions and room chat, hidden since November, are no longer saved on your PC, and what’s left of them goes after 30 days. The hidden link downloader and file converter are gone from the app.',
+    ]],
     [272, 'December 27: The pick helper and tier list stay good after a new patch', [
       'A champion’s win rate now starts from last patch’s and moves as new games come in, instead of starting over at 50%. That goes for the pick helper, bans, squad picks and tier list, so their first days are no longer mostly luck. The tier list shows that win rate; point at it for the games behind it.',
       'Fewer lucky numbers: Best win rate says about how often a build wins, the rising and falling arrows and Wins more need clearer proof, and a tip about an item against their champion needs 15 games.',
@@ -24702,7 +24715,7 @@ dialog.wizard { transform: scale(var(--from)); }
       ['Setup for what you play', 'The first start asks your name and how you’ll use Premade: With friends in rooms (then what you play) or Just League. It tests your mic and checks your League screen only if you play League. With friends in rooms ends with you creating a room or joining a friend’s; Just League ends with Start with League and the overlay’s look, then opens on Profile.', 'Runs on your first start; Run setup again in Settings, App.', '#setupAgain'],
       ['Just League', 'Only League’s pages in the sidebar, with Recording (record your screen, Clip anywhere) and Settings at the bottom: Rooms, Friends, Remote help, Aion 2 and RE4 co-op are hidden, and Premade opens on Profile. Voice still works in your League games, and an invite link still opens its room. Rooms’ relay passwords are only asked for once you join one (What’s new 259).', 'Settings, App: Just League, or pick Just League in setup.', '#optJustLeague'],
       ['What you play', 'Aion 2 and RE4 co-op show in the sidebar only if you tick them. If you never said, both show.', 'Settings, App: What you play, or in setup.', '#optPlays'],
-      ['Mic and noise', 'Pick your mic and where voices play (Wave Link’s Voice Chat channel works), a noise gate that can set itself, smart noise removal (which stands in for the browser’s own noise filter, as Discord’s Krisp does, so your voice stays clear) and studio voice. Premade warns you about a crackling mic, uses another mic instead of a Bluetooth headset’s (which makes everything sound muffled), closes your mic when you leave the room, says when Windows turns other sounds down during voice chat, which can make your friends’ voices quiet too, and can lower your other apps, your game too, only while a friend talks (as Discord’s attenuation).',
+      ['Mic and noise', 'Pick your mic and where voices play (Wave Link’s Voice Chat channel works; unplugged, they play on the default until it’s back), a noise gate that can set itself, smart noise removal (which stands in for the browser’s own noise filter, as Discord’s Krisp does, so your voice stays clear) and studio voice. Premade warns you about a crackling mic, uses another mic instead of a Bluetooth headset’s (which makes everything sound muffled), closes your mic when you leave the room, says when Windows turns other sounds down during voice chat, which can make your friends’ voices quiet too, and can lower your other apps, your game too, only while a friend talks (as Discord’s attenuation).',
         'Settings, Voice, Microphone: Test mic, then Set the gate for me.', '#micTest'],
       ['Voice connection', 'Normal, Faster for less delay, or Less data for slow internet. Normal and Faster send your voice at 80 kbps, so it stays clear up to its high tones. Faster uses shorter packets and a shorter playback buffer when supported. Your voice goes ahead of everything else on your connection, as on Discord. Help reports measured network and audio-buffer delay, and a privacy code: the call is end-to-end encrypted, and if you and a friend see the same code, nobody is listening in between. Voice reconnects by itself after Wi-Fi interruptions, and reconnects promptly when your internet returns.',
         'Voice connection, in Settings, Voice, Microphone.', '#optVoice'],
@@ -24773,9 +24786,9 @@ dialog.wizard { transform: scale(var(--from)); }
       ['Back up and restore', 'Your settings, matchup notes, LP history, game history, reports and clip favorites in one file, for this PC or another.', 'Settings, App: Back up, then Restore on the other PC.', '#backupBtn'],
       ['What’s new', 'Every change to Premade, newest first.', 'Settings, App: What’s new, or your version in the status bar.', '#newsBtn'],
       ['App update pop-up', 'When a new version of the desktop app is out, a pop-up in the middle of the app offers Restart now or Later.', 'Opens by itself once the update is downloaded; Later leaves it in Settings, App, and it installs when you quit.', '#updateBtn, #restartBtn', 'app'],
-      ['Connection log', 'What your room, voice and screen share connections did, a line each time one changes, with when the window went to the background or the page stalled, so a drop can be worked out afterwards. The desktop app also writes it in a log file with its own crashes, the page’s errors, saves that failed and its memory every 10 minutes, keeps the last 3 days and copies the last 24 hours, so it still has a drop from before a restart. On the website: the last 500 lines, in memory only.',
+      ['Connection log', 'What your room, voice and screen share connections did, a line each time one changes, with when the window went to the background or the page stalled, so a drop can be worked out afterwards. The desktop app also writes it in a log file with its own crashes, how the last run ended, the page’s errors, saves that failed and its memory every 10 minutes, keeps the last 3 days and copies the last 24 hours, so it still has a drop from before a restart. On the website: the last 500 lines, in memory only.',
         'Settings, App: Copy connection log after a drop, even after restarting, then paste it to whoever builds the app.', '#connLogBtn'],
-      ['PC check-up', 'Tests what only a real PC can show: a call through our relay on your network, your graphics card’s video encoder, your mic’s quality and the key you hold to speak, and in the app the screen share sound filter, the overlay, Windows turning sounds down, the downloader, free space and half-made videos on your recording drives, and Premade’s memory. Each line says OK or what to fix.',
+      ['PC check-up', 'Tests what only a real PC can show: a call through our relay on your network, your graphics card’s video encoder, your mic’s quality and the key you hold to speak, and in the app the screen share sound filter, the overlay, Windows turning sounds down, FFmpeg, free space and half-made videos on your recording drives, and Premade’s memory. Each line says OK or what to fix.',
         'Settings, App: Check this PC, then paste the copied report to whoever builds the app.', '#checkBtn'],
       ['Picks itself back up', 'If Premade’s page crashes or hangs for 30 seconds, the app loads it again and puts you back in your room. With no internet it says it can’t reach Premade and tries again, right away once you’re back online. The overlay and the Aion 2 meter come back the same way.',
         'Nothing to set up. The connection log says when it happened.', '#connLogBtn', 'app'],
@@ -25137,7 +25150,6 @@ dialog.wizard { transform: scale(var(--from)); }
     flashStop: () => flashStop(),
     chatMatch: (text, foes, team) => chatMatch(text, foes, team), chatRows: (d, W, H) => chatRows(d, W, H).map(({ y0, y1, x1, look }) => ({ y0, y1, x1, look })), chatInk: (src, l) => chatInk(src, l), // What's new 262
     chat: () => cp && { lines: cp.lines.map(({ pic, ...x }) => x), ocr: !!cp.ocr, s: cp.s === share }, chatStop: () => cp && chatStop(), chatPing: (m) => cp && chatPing(m),
-    said: (p) => heardTimer(p),
     fight: () => ({ ...fight, said: [...fight.said] }), // What's new 243: the dots read, your R, the checks said
     readDots: (src, w, h, sq) => { readDots({ sq, dsq: sq }, src, w, h); return { dots: fight.dots, r: fight.r }; }, // a frame in place of the share // a voice phrase as heard (What's new 242: the shotcaller phrases)
     ultNow: () => { if (fl) fl.f.ultAt = performance.now(); }, // your R slot gone dark, as the finder sees it (What's new 242)
@@ -25217,7 +25229,7 @@ dialog.wizard { transform: scale(var(--from)); }
     ctlN: () => ctlTo && ctlTo.n, // remote control: the last of your input numbered, for the e2e test to send some out of order
     help: () => hs && { code: hs.code, on: hs.on, asking: hs.asking, open: hs.peer.open }, // Remote help: yours, offered or controlled (open: on our server)
     helpSend: (m) => ctlTo && hSend(ctlTo.conn, m), // as if from your page, to the PC you control or ask for
-    augCards: () => augs && !augs.may && { names: augs.cards.map((c) => c && c.name), box: augs.box }, mayhem: () => mayhem(), mayRate, mayBox, mayBuild, buyNext, mayState: () => augs && augs.may && { owed: augs.owed, reads: augs.reads, cards: augs.cards.length, click: augs.click }, mayPicks: () => myPicks(), augMatch, augTierOf, // TFT's augment cards and Mayhem ratings
+    augCards: () => augs && !augs.may && { names: augs.cards.map((c) => c && c.name), box: augs.box }, mayhem: () => mayhem(), mayRate, mayBox, mayBuild, mayState: () => augs && augs.may && { owed: augs.owed, reads: augs.reads, cards: augs.cards.length, click: augs.click }, mayPicks: () => myPicks(), augMatch, augTierOf, // TFT's augment cards and Mayhem ratings
     deep: () => deep, fame: () => fame, coll: () => coll, accounts: () => accounts, patchPop, notes: () => notes, nemeses, allies, buildOf, skillText, myRunesOf, metIn,
     premade: () => [...premade].map(([u, l]) => [u, l.map(([b, n]) => [b.puuid, n])]), clash: () => clash, patchDiff: () => patchDiff, statsTab: () => statsTab, hist: () => myHist,
     gst: () => Object.fromEntries(Object.entries(gst).map(([k, r]) => [k, { ids: r.ids.length, g: Object.keys(r.g).length, done: r.done, full: r.full }])), gstPace: (ms) => { gstMs = ms; gstWait = 0; }, // What's new 261: the stored games, and their pace (and no wait) for the test

@@ -23,7 +23,7 @@ jobs:
           - { name: ingame, files: ingame.e2e.js }
           - { name: voice and flash, files: voice.e2e.js flash.e2e.js }
           - { name: league and coach, files: league.e2e.js coach.e2e.js }
-          - { name: convert and tft, files: client/convert.test.js tft.e2e.js }
+          - { name: tft and customs, files: tft.e2e.js customs.e2e.js }
           - { name: 'aionrec, lastcard and board', files: aionrec.e2e.js lastcard.e2e.js board.e2e.js }
           - { name: the rest, files: '' }
     steps:
