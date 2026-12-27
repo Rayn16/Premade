@@ -100,8 +100,9 @@ function fakeClient(modern) {
 // Wave Link's channels as extra speakers, like on Rayan's PC; setSinkId notes where voices were sent
 function fakeOutputs() {
   const list = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices);
-  navigator.mediaDevices.enumerateDevices = async () => [...await list(), ...['Voice Chat', 'Game'].map((n) => ({ kind: 'audiooutput', deviceId: n, label: `${n} (Elgato Virtual Audio)`, groupId: '' }))];
+  navigator.mediaDevices.enumerateDevices = async () => [...await list(), ...['Voice Chat', 'Game'].filter((n) => n !== window.unplugged).map((n) => ({ kind: 'audiooutput', deviceId: n, label: `${n} (Elgato Virtual Audio)`, groupId: '' }))];
   AudioContext.prototype.setSinkId = async function (id) { window.sinkWas = id; };
+  Object.defineProperty(AudioContext.prototype, 'sinkId', { get: () => window.sinkWas || '' });
 }
 
 // A mic that talks: noise in bursts of random length, so unlike the fake mic's beeps it never repeats; past full scale
@@ -253,6 +254,13 @@ const contrast = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a),
     await shot(ana, 'wizard-2');
     await ana.selectOption('#outSel', 'Voice Chat');
     assert(await ana.evaluate(() => window.sinkWas === 'Voice Chat' && localStorage.getItem('lpc-out') === 'Voice Chat'), 'voices sent to the Wave Link channel, and remembered');
+    // unplugged, voices play on the default; back again, they return to it (What's new 273)
+    const replug = (n) => ana.evaluate((n) => { window.unplugged = n; navigator.mediaDevices.dispatchEvent(new Event('devicechange')); }, n);
+    await replug('Voice Chat');
+    await waitFor(ana, () => window.sinkWas === '' && document.getElementById('outSel').value === '', null, 'the default speaker while hers is unplugged');
+    assert.strictEqual(await ana.evaluate(() => localStorage.getItem('lpc-out')), 'Voice Chat', 'her pick is kept');
+    await replug('');
+    await waitFor(ana, () => window.sinkWas === 'Voice Chat' && document.getElementById('outSel').value === 'Voice Chat', null, 'her speaker again once it’s back');
     await ana.click('#wNext');
     await ana.evaluate((b64) => paintCorner(b64), CORNER);
     await ana.click('#wShare');
