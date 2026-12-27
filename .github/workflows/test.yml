@@ -1,16 +1,31 @@
-# Runs every test (npm test) on each push to the owner branch and to thread branches, so a red mark is a real bug.
+# Runs every test on each push to the owner branch and to thread branches, so a red mark is a real bug. The files run in
+# side-by-side jobs, and one that fails doesn't stop the others: each job ends with PASS or FAIL for each of its files.
 name: Tests
 on:
   push:
     branches: ['claude/**'] # the owner branch and every thread branch
   workflow_dispatch:
+permissions: { contents: read }
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  test:
-    runs-on: ubuntu-24.04 # Playwright 1.56 has no Chromium for ubuntu-latest (26.04)
+  site:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # the slow files, shared out to take about as long; "the rest" is every other file in package.json's "test", so a
+        # new test only goes there
+        include:
+          - { name: ingame, files: ingame.e2e.js }
+          - { name: voice and flash, files: voice.e2e.js flash.e2e.js }
+          - { name: league and coach, files: league.e2e.js coach.e2e.js }
+          - { name: convert and tft, files: client/convert.test.js tft.e2e.js }
+          - { name: 'aionrec, lastcard and board', files: aionrec.e2e.js lastcard.e2e.js board.e2e.js }
+          - { name: the rest, files: '' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,11 +34,47 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg xvfb
-      - run: xvfb-run -a npm test
+      - name: Tests
         env:
           NODE_PATH: ${{ github.workspace }}/node_modules
-      # the desktop app itself (real Electron, its main.js and preload.js) against a local copy of site/
+          FILES: ${{ matrix.files }}
+        run: |
+          if [ -z "$FILES" ]; then
+            for f in $(node -p "require('./package.json').scripts.test.replace(/node |&&/g, '')"); do
+              grep -qwF "$f" .github/workflows/test.yml || FILES+=" $f"
+            done
+          fi
+          xvfb-run -a .github/run-tests.sh $FILES
+  # the desktop app itself (real Electron, its main.js and preload.js) against a local copy of site/
+  app:
+    name: desktop app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg xvfb
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install-deps chromium
       - run: npm ci --no-audit --no-fund
         working-directory: client
       - run: xvfb-run -a npx electron --no-sandbox --use-fake-device-for-media-stream --proxy-server=127.0.0.1:9 client.test.js
         working-directory: client
+        env:
+          NODE_PATH: ${{ github.workspace }}/node_modules
+  # server/ under `wrangler dev`
+  server:
+    name: server
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund wrangler@4
+      - run: npx playwright install --with-deps chromium
+      - run: WRANGLER="$RUNNER_TEMP/wrangler/node_modules/.bin/wrangler" NODE_PATH="$PWD/node_modules" .github/run-tests.sh server/*.test.js
