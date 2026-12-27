@@ -211,6 +211,7 @@ const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: path.j
     console.log('rank goal: Diamond I is 90 LP away, about 5 wins');
 
     // ---- match history filters, on Profile's Recent games (What's new 203)
+    await wait(pc, () => localStorage.getItem('lpc-lolfriends'), null, 'League’s friends list'); // Profile fills its Friend filter as it opens
     await openPage(pc, 'profile');
     const games = async () => [await pc.$$eval('#proGames > li', (l) => l.length), (await pc.isVisible('#matchNote')) ? await text(pc, '#matchNote') : ''];
     await wait(pc, () => document.querySelectorAll('#proGames > li').length === 20, null, 'your games on Profile');
@@ -226,7 +227,6 @@ const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: path.j
     assert.deepStrictEqual(await filter({ mfChamp: '103', mfRes: 'w' }), of(9), 'Ahri wins');
     // Friend (What's new 221): the Friends you play with, most games first: Duo from League (10 games), Trio added by hand (4)
     assert.strictEqual(await pc.$eval('#mfWithBox', (e) => e.firstChild.textContent.trim()), 'Friend');
-    await wait(pc, () => document.querySelectorAll('#mfWith option').length === 3, null, 'Duo and Trio to pick'); // League's friends come a moment later
     assert.deepStrictEqual(await pc.$$eval('#mfWith option', (l) => l.map((o) => o.textContent)), ['Anyone', 'Duo#EUW', 'Trio#EUW']);
     assert.deepStrictEqual(await filter({ mfWith: 'duo' }), of(10), 'with Duo');
     await shot(pc, 'filters');
