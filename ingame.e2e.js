@@ -7,6 +7,7 @@
 // other team never gets it, even by asking.
 // Needs the npm packages peer@1.0.2, peerjs@1.5.4 and playwright; run with NODE_PATH listing their node_modules:
 //   NODE_PATH=/path/to/node_modules:$(npm root -g) node ingame.e2e.js        (SHOTS=folder saves screenshots)
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -258,7 +259,7 @@ const HEAL = [['Shadow', 'CHAOS', 'Zed', 'MIDDLE'], ['Blood', 'CHAOS', 'Vladimir
       await wait(page, () => { const b = lpcClient.lastOverlay.buy; return !!b && b.items.length === 3; }, null, 'what to buy while alive');
       const strip = () => page.evaluate(() => { const b = lpc.buyNext(); return b && { ...b, items: b.items.map((x) => `${x.name}: ${x.why}${x.faces.length ? ` (${x.faces.length} faces)` : ''}`) }; });
       let b0 = await strip();
-      assert.deepStrictEqual(b0, { items: ['Rabadon’s Deathcap: Best win rate build: its first 3 items won 50% of 40 games', 'Zhonya’s Hourglass: Best win rate build: its first 3 items won 50% of 40 games', 'Morellonomicon: Usual next in that build'],
+      assert.deepStrictEqual(b0, { items: ['Rabadon’s Deathcap: Best win rate build: about 50% won with its first 3 items, from 40 games', 'Zhonya’s Hourglass: Best win rate build: about 50% won with its first 3 items, from 40 games', 'Morellonomicon: Usual next in that build'],
         gold: null, left: 3600, ver: 'wr', vers: ['wr', 'team'] }, JSON.stringify(b0));
       assert.strictEqual(await page.evaluate(() => lpcClient.lastOverlay.buy.items[0].of), 'High elo Ahri players buy it in 100% of games');
       // a click on Vs their team: Zhonya's against Zed and Talon, with their faces; the coach's next item follows it
@@ -285,9 +286,9 @@ const HEAL = [['Shadow', 'CHAOS', 'Zed', 'MIDDLE'], ['Blood', 'CHAOS', 'Vladimir
       // the most bought build when no first 3 items have 20 games, and the set that won the most over the most bought
       assert.deepStrictEqual(await page.evaluate(() => {
         const g = (ids, n, w) => Array.from({ length: n }, (_, i) => [ids.map((id, k) => [600 + k * 300, id]), +(i < w)]), l = [...g([6655, 3089, 3157], 30, 12), ...g([6655, 3157, 3102], 20, 14), ...g([6655, 3165, 3102], 19, 19)];
-        const set = (t) => { const x = lpc.bestSet(t); return x && [x.n, x.w, x.buys[0].map(([, id]) => id).join()]; };
+        const pct1 = (v) => `${(100 * v).toFixed(1)}%`, set = (t) => { const x = lpc.bestSet(t); return x && [x.n, x.w, pct1(x.k), x.buys[0].map(([, id]) => id).join()]; };
         return [set({ buys: l.map((x) => x[0]), bw: l.map((x) => x[1]) }), set({ buys: l.slice(50).map((x) => x[0]), bw: l.slice(50).map((x) => x[1]) })];
-      }), [[20, 14, '6655,3157,3102'], null], 'Best win rate: 14 of 20 over 12 of 30, and 19 of 19 is too few games');
+      }), [[20, 14, '65.3%', '6655,3157,3102'], null], 'Best win rate: 14 of 20 over 12 of 30, said as about what all 69 games won (45, What’s new 272), and 19 of 19 is too few games');
       await page.evaluate((g) => lpcClient.emit('league', g), ahri(true, BURST));
       await wait(page, () => { const t = lpcClient.lastOverlay.tips; return !!t && t.lines.length === 6; }, null, 'the tips while dead');
       const o = await page.evaluate(() => lpcClient.lastOverlay);
@@ -337,7 +338,7 @@ const HEAL = [['Shadow', 'CHAOS', 'Zed', 'MIDDLE'], ['Blood', 'CHAOS', 'Vladimir
       await page.click('#liveBuild .badd button[type="submit"]');
       await wait(page, () => !!document.querySelector('#liveItems .vpill[data-v="mine"][aria-pressed="true"]') && /Youmuu/.test(document.getElementById('liveBuild').innerText), null, 'your changed build, on Yours');
       b = await ib();
-      assert.deepStrictEqual(b, { list: ['have:Luden’s Companion', 'next:Zhonya’s Hourglass', ':Morellonomicon', 'have:Sorcerer’s Shoes', ':Youmuu’s Ghostblade'], pills: ['Best win rate', 'Vs their team', 'Yours (on)'], rate: '38% picked 60% won vs',
+      assert.deepStrictEqual(b, { list: ['have:Luden’s Companion', 'next:Zhonya’s Hourglass', ':Morellonomicon', 'have:Sorcerer’s Shoes', ':Youmuu’s Ghostblade'], pills: ['Best win rate', 'Vs their team', 'Yours (on)'], rate: '38% picked 50% won vs',
         secs: ['Start: Doran’s Ring, +1 potion', 'Core, in order: Luden’s Companion (have), Zhonya’s Hourglass (next), Morellonomicon', 'Boots: Sorcerer’s Shoes (have)', 'Later: Youmuu’s Ghostblade'], gold: '2,070 gold to go', chg: 'Done' }, JSON.stringify(b));
       assert.deepStrictEqual(await page.evaluate(() => [lpc.buyNext().vers, lpc.buyNext().ver]), [['wr', 'team', 'mine'], 'mine'], 'Yours once you changed your build, and on it');
       assert.strictEqual(await page.evaluate(() => { const x = lpc.buyNext(); return `${x.items[0].name}: ${x.items[0].why} ${x.items[0].faces.length}`; }), 'Zhonya’s Hourglass: Next in your build 0', 'Yours goes by your build, no faces');

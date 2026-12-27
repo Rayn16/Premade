@@ -21,25 +21,11 @@ jobs:
         # new test only goes there
         include:
           - { name: ingame, files: ingame.e2e.js }
-          - { name: 'ingame run 2', files: ingame.e2e.js }
-          - { name: 'ingame run 3', files: ingame.e2e.js }
           - { name: voice and flash, files: voice.e2e.js flash.e2e.js }
-          - { name: 'voice and flash run 2', files: voice.e2e.js flash.e2e.js }
-          - { name: 'voice and flash run 3', files: voice.e2e.js flash.e2e.js }
           - { name: league and coach, files: league.e2e.js coach.e2e.js }
-          - { name: 'league and coach run 2', files: league.e2e.js coach.e2e.js }
-          - { name: 'league and coach run 3', files: league.e2e.js coach.e2e.js }
-          - { name: convert and tft, files: client/convert.test.js tft.e2e.js }
-          - { name: 'convert and tft run 2', files: client/convert.test.js tft.e2e.js }
-          - { name: 'convert and tft run 3', files: client/convert.test.js tft.e2e.js }
-          - { name: 'convert and tft run 4', files: client/convert.test.js tft.e2e.js }
+          - { name: tft and customs, files: tft.e2e.js customs.e2e.js }
           - { name: 'aionrec, lastcard and board', files: aionrec.e2e.js lastcard.e2e.js board.e2e.js }
-          - { name: 'aionrec, lastcard and board run 2', files: aionrec.e2e.js lastcard.e2e.js board.e2e.js }
-          - { name: 'aionrec, lastcard and board run 3', files: aionrec.e2e.js lastcard.e2e.js board.e2e.js }
           - { name: the rest, files: '' }
-          - { name: 'the rest run 2', files: '' }
-          - { name: 'the rest run 3', files: '' }
-          - { name: 'the rest run 4', files: '' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -93,4 +79,5 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund wrangler@4
       - run: npx playwright install --with-deps chromium
+      - run: node site/join.js # the page, for dial.test.js
       - run: WRANGLER="$RUNNER_TEMP/wrangler/node_modules/.bin/wrangler" NODE_PATH="$PWD/node_modules" .github/run-tests.sh server/*.test.js

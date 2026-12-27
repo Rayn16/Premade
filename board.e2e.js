@@ -3,6 +3,7 @@
 // red side and at the bottom on the blue side, the same at half size in a game, each stat's box on hover, the mini
 // profile on names, 2 tags a card, and the board kept (not drawn again) while the rest of the overlay updates.
 //   node board.e2e.js        (SHOTS=folder saves screenshots)
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');

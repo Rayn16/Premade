@@ -18,15 +18,16 @@ It was called League Proximity Chat before version 1.8.0.
 
 | Folder | What it is |
 |---|---|
-| `site/` | The web app (`index.html`), the phone remote, the shared profile page, the in-game overlay and the minimap tracker. Plain static files, hosted on Netlify. |
+| `site/` | The web app (`src/`, in parts that `node site/join.js` joins into `index.html`), the phone remote, the shared profile page, the in-game overlay and the minimap tracker. Plain static files, hosted on Netlify. |
 | `client/` | The Windows app (Electron). It loads the live site and adds screen capture, the overlay, League's local data, shortcuts that work in game and self-updates. |
+| `data/` | Counts ranked League games on GitHub (`.github/workflows/numbers.yml`, about 3 times a day) and writes them as files the site serves at `numbers/`: win rates, matchups, runes and builds, no players. |
 | `server/` | The connection server: a Cloudflare Worker with one Durable Object per room, a daily count of rooms and players for Settings > Our server, and the Riot data object (profile lookups and the high-elo game count). |
 | `*.test.js`, `*.e2e.js`, `fixtures/` | Tests. |
 
 ## Working on it
 
 - **Branch:** `claude/voice-clips-6a9va7` is the default branch and the one the site is published from (`.github/workflows/pages.yml`); `main` is old. Start new work from it.
-- **Site:** serve `site/` with any static server (`npx serve site`). Add `?peer=127.0.0.1:9000` to the address to use a local PeerJS server instead of ours.
+- **Site:** `node site/join.js` after a change in `site/src/`, then serve `site/` with any static server (`npx serve site`). Add `?peer=127.0.0.1:9000` to the address to use a local PeerJS server instead of ours.
 - **Tests:** `npm install`, `npx playwright install chromium`, then `npm test` (GitHub runs it on every push to a `claude/` branch: Actions > Tests). `npm run leak` sits in a voice room for 30 minutes and fails if the page's memory keeps growing (`MINS=2 WARM=0` for a quick run; Actions > Memory leak test runs it on each push to the default branch and by hand). The Windows app's test: `cd client && npm ci && xvfb-run -a npx electron --no-sandbox --use-fake-device-for-media-stream --proxy-server=127.0.0.1:9 client.test.js` (the dead proxy keeps it offline). The server's tests: `cd server && node stats.test.js && node riot.test.js` (they start `wrangler dev`; set `WRANGLER` to wrangler's path if it isn't on your PATH).
 - **Windows app:** `cd client && npm ci && npm run build` makes `dist/Premade-Setup.exe`, its `.blockmap` and `latest.yml`. GitHub Actions builds the same files: Actions tab, "Build the Windows app". Installed apps update themselves from `latest.yml` on the site, so the three files go up together.
 - **Server:** `cd server && npx wrangler@4 deploy` (the free Cloudflare plan is enough). For Riot data, add your key with `npx wrangler@4 secret put RIOT_KEY`.

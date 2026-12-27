@@ -2,6 +2,7 @@
 // but the speech recognition (about 160 MB) is loaded only in League games and while an app fills its screen in front
 // (the desktop app's frontApp), and goes 5 minutes after. Before 236 it was loaded all day.
 //   NODE_PATH=/path/to/node_modules node clipvoice.e2e.js
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');

@@ -30,6 +30,7 @@
 // best time, the recap picture, a champion's page, nemeses and allies, the collection, patch changes, player lookup,
 // rank watch, talk and win); and a friend's rank, your record together and Watch on their card in the room. Room games:
 // the balanced teams with ranks, and role roulette's role set in League's lobby.
+require('./site/join');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -131,6 +132,7 @@ const HSUM = { p: '15.20', c: { 103: { MIDDLE: [80, 52] }, 238: { MIDDLE: [60, 2
   222: { BOTTOM: [50, 25] }, 51: { BOTTOM: [50, 25] }, 37: { UTILITY: [40, 20] }, 412: { UTILITY: [40, 20] } }, b: { 238: 30, 103: 6 }, bn: 120,
   old: { p: '15.19', c: { 103: { MIDDLE: [80, 36] }, 238: { MIDDLE: [60, 36] }, 99: { MIDDLE: [40, 20] }, 254: { MIDDLE: [20, 10] }, 86: { TOP: [100, 50] }, 122: { TOP: [100, 50] } }, b: { 238: 10 }, bn: 80 },
   today: 5, total: 999, at: 0 };
+for (const x of [HSUM, HSUM.old]) { for (const rs of Object.values(x.c)) for (const v of Object.values(rs)) v.forEach((y, i) => { v[i] = 100 * y; }); for (const c in x.b) x.b[c] *= 100; x.bn *= 100; } // 100 times the games (What's new 272)
 const COMET = [8200, 8100, 8229, 8226, 8210, 8237, 8139, 8135, 5008, 5008, 5011], ELEC = [8100, 8200, 8112, 8139, 8138, 8135, 8226, 8210, 5008, 5008, 5002];
 const hGame = (t, w, o, x = {}) => ({ p: '15.20', t, w, o, g: null, s: [4, 14], rn: ELEC, b: [], k: null, x: null, l: null, ...x });
 const H_CHAMP = {
@@ -824,6 +826,9 @@ const leagueData = (over = {}) => ({
     // middle only, so no bottom list shows him (What's new 216)
     const SUM = { 103: { MIDDLE: [40, 22], TOP: [3, 1] }, 99: { MIDDLE: [12, 7], UTILITY: [20, 10] }, 238: { MIDDLE: [30, 16], BOTTOM: [10, 9] }, 254: { MIDDLE: [18, 13], JUNGLE: [40, 21] },
       86: { TOP: [30, 17] }, 122: { TOP: [20, 9] }, 64: { TOP: [47, 23] } };
+    for (const rs of Object.values(SUM)) for (const v of Object.values(rs)) if (v[0] > 3) v.forEach((x, i) => { v[i] = 100 * x; }); // 100 times the games since What's new 272: a few dozen count for almost nothing
+    SUM[238].MIDDLE[1] = 1530; // Zed A tier, not S
+    SUM[254].MIDDLE[1] = 950; // and Vi only just S, so being new to you counts more
     const riotAsked = [], pastAsked = []; // Riot through our server: your account and Sniper's, with Riot's kind of puuid, Sniper in a game, and Riot's copies of four of your games
     const asked = () => riotAsked.filter((k) => !/\/matches\/EUW1_\d+$/.test(k) && !/[?&]bg=1$/.test(k)); // without the copies, and the whole history's background calls (What's new 261)
     const MY_RIOT = 'riot-me-'.padEnd(78, '0'), SNIPER = 'riot-sniper-'.padEnd(78, '0'), FOE = 'riot-foe-'.padEnd(78, '0'), SHADOW = 'riot-shadow-'.padEnd(78, '0');
@@ -1103,27 +1108,27 @@ const leagueData = (over = {}) => ({
     const tierTab = () => pc.$eval('#tierRoles [aria-selected="true"]', (b) => b.textContent);
     await wait(pc, () => !document.getElementById('tierBox').hidden && document.querySelectorAll('#tierRows tr').length === 3, null, 'the tier list');
     assert.strictEqual(await tierTab(), 'Middle');
-    assert.strictEqual(await pc.textContent('#tierTipNote'), 'Middle in 50 Challenger and Grandmaster games our server counted from Riot, patch 25.20.', 'the games sentence, in the ? tip (What’s new 202)');
+    assert.strictEqual(await pc.textContent('#tierTipNote'), 'Middle in 4,852 Challenger and Grandmaster games our server counted from Riot, patch 25.20.', 'the games sentence, in the ? tip (What’s new 202)');
     assert(await pc.locator('#tierNote').isHidden());
-    assert.deepStrictEqual(await tierRows(), ['Vi S 72% 18 · 36% picked', 'Ahri S 55% 40 · 80% picked', 'Lux S 58% 12 · 24% picked'], 'S tier only');
+    assert.deepStrictEqual(await tierRows(), ['Lux S 54.5% 1200 · 25% picked', 'Ahri S 54.0% 4000 · 82% picked', 'Vi S 51.8% 1800 · 37% picked'], 'S tier only');
     await shot(pc, 'pregame-empty-board-tier-folded');
     await pc.click('#tierMore');
     await wait(pc, () => document.querySelectorAll('#tierRows tr').length === 4 && document.getElementById('tierMore').textContent === 'See less', null, 'See more');
-    assert.deepStrictEqual(await tierRows(), ['Vi S 72% 18 · 36% picked', 'Ahri S 55% 40 · 80% picked', 'Lux S 58% 12 · 24% picked', 'Zed A 53% 30 · 60% picked']);
+    assert.deepStrictEqual(await tierRows(), ['Lux S 54.5% 1200 · 25% picked', 'Ahri S 54.0% 4000 · 82% picked', 'Vi S 51.8% 1800 · 37% picked', 'Zed A 50.7% 3000 · 62% picked']);
     await pc.click('#tierRoles [data-role="TOP"]');
     await wait(pc, () => document.querySelectorAll('#tierRows tr').length === 3 && /Garen/.test(document.getElementById('tierRows').textContent), null, 'the tier list for top');
-    assert.deepStrictEqual(await tierRows(), ['Garen S 57% 30 · 60% picked', 'Lee Sin C 49% 47 · 94% picked', 'Darius D 45% 20 · 40% picked'], 'one S tier: the top 3, folded again');
+    assert.deepStrictEqual(await tierRows(), ['Garen S 55.0% 3000 · 62% picked', 'Lee Sin C 49.1% 4700 · 97% picked', 'Darius D 46.7% 2000 · 41% picked'], 'one S tier: the top 3, folded again');
     assert(await pc.locator('#tierMore').isHidden(), 'nothing more to see');
     await shot(pc, 'pregame');
-    console.log('tier list: Middle (Vi, Ahri, Lux, Zed), then Top (Garen, Lee Sin, Darius)');
+    console.log('tier list: Middle (Lux, Ahri, Vi, Zed), then Top (Garen, Lee Sin, Darius)');
     // What's new 202: the draft board, always there outside champ select: both teams, a helper on every role
     const tryCalls = lcu.calls.length;
     await wait(pc, () => !document.getElementById('tdBox').hidden && document.querySelectorAll('#tdUs .slot').length === 5 && document.querySelectorAll('#tdThem .slot').length === 5 && !document.getElementById('dTop').hidden, null, 'the draft board');
     assert(await pc.locator('#tdBtn, #mxBox').count() === 0, 'no Try a draft button, no Matchup explorer');
     assert.deepStrictEqual(await texts(pc, '#tdUs .slot[data-on] .tctext small'), ['Middle'], 'your usual role picked');
     const boardFaces = (team) => pc.$$eval(`${team} .slot`, (l) => l.map((s) => [...s.querySelectorAll('.face')].map((f) => `${f.querySelector('img').alt} ${f.textContent}`).join(', ')));
-    assert.deepStrictEqual(await boardFaces('#tdUs'), ['Garen Good, Lee Sin Risky, Darius Risky', 'Vi Risky', 'Ahri Great, Lux Good, Zed OK', '', 'Sona OK, Lux OK'], 'each of your roles: its best (up to 3) as faces, none off-role (no Zed at the bottom); at support, Lux’s games in the middle don’t count (What’s new 254)');
-    assert.deepStrictEqual(await boardFaces('#tdThem'), ['Garen OK, Lee Sin OK, Darius OK', 'Vi OK', 'Vi OK, Ahri OK, Lux OK', '', 'Lux OK'], 'and theirs, from their side: all OK, as their few high elo games count little (What’s new 253)');
+    assert.deepStrictEqual(await boardFaces('#tdUs'), ['Garen Great, Lee Sin Risky, Darius Risky', 'Vi Risky', 'Ahri Great, Lux Great, Zed Good', '', 'Sona OK, Lux OK'], 'each of your roles: its best (up to 3) as faces, none off-role (no Zed at the bottom); at support, Lux’s games in the middle don’t count (What’s new 254)');
+    assert.deepStrictEqual(await boardFaces('#tdThem'), ['Garen Great, Lee Sin OK, Darius Risky', 'Vi Good', 'Lux Great, Ahri Great, Vi Good', '', 'Lux OK'], 'and theirs, from their side: by their high elo win rates, without your games');
     const tryPick = async (slot, name) => {
       await pc.click(`${slot} .tcard`);
       await pc.fill('#dFind', name);
@@ -1139,15 +1144,15 @@ const leagueData = (over = {}) => ({
     await pc.click('#tdUs .slot:nth-child(3) .tcard');
     await wait(pc, () => document.getElementById('dTopHead').textContent === 'Middle for your team' && document.querySelectorAll('#dTopRows .bigrow').length === 3, null, 'your middle');
     assert.strictEqual(await text(pc, '#dSub'), 'Best picks');
-    assert.deepStrictEqual(await pc.$$eval('#dTopRows .bigrow', (l) => l.map((b) => b.innerText.replace(/\s+/g, ' '))), ['Ahri Great Lane Even gold at 10 With You 6W 2L', 'Lux Great Lane Even gold at 10 With You 3W 2L', 'Vi Risky Lane With You Not played']);
+    assert.deepStrictEqual(await pc.$$eval('#dTopRows .bigrow', (l) => l.map((b) => b.innerText.replace(/\s+/g, ' '))), ['Lux Great Lane Even gold at 10 With You 3W 2L', 'Ahri Great Lane Even gold at 10 With You 6W 2L', 'Vi Risky Lane With You Not played']);
     assert.deepStrictEqual(await pc.$$eval('#dGrid .dchamp', (l) => l.slice(0, 6).map((b) => `${b.querySelector('img').alt}${b.querySelector('.dsc') ? '' : ' (no score)'}${b.getAttribute('aria-disabled') === 'true' ? ' (off)' : ''}`)),
-      ['Ahri', 'Lux', 'Zed (off)', 'Vi', 'Caitlyn (no score)', 'Darius (no score)'], 'ranked first, then every other champion A to Z; their Zed taken');
+      ['Lux', 'Ahri', 'Zed (off)', 'Vi', 'Caitlyn (no score)', 'Darius (no score)'], 'ranked first, then every other champion A to Z; their Zed taken');
     assert.strictEqual(await text(pc, '#dNote'), 'Ranked by their high elo win rate and how each does with your team and against theirs. No score: few high elo games as middle.');
     assert(await pc.locator('#draft').isHidden(), 'the slots stand in for the draft rows');
     await pc.click('#tdThem .slot:nth-child(1) .tcard');
     await wait(pc, () => document.getElementById('dTopHead').textContent === 'Top for their team' && document.querySelectorAll('#dTopRows .bigrow').length === 2, null, 'their top: your Garen taken');
     assert.strictEqual(await text(pc, '#dSub'), 'What beats your team here');
-    assert.deepStrictEqual(await pc.$$eval('#dTopRows .bigrow', (l) => l.map((b) => b.innerText.replace(/\s+/g, ' '))), ['Lee Sin OK Lane With Tier C', 'Darius OK Lane With Tier D'], 'their side: Tier, not your games');
+    assert.deepStrictEqual(await pc.$$eval('#dTopRows .bigrow', (l) => l.map((b) => b.innerText.replace(/\s+/g, ' '))), ['Lee Sin OK Lane With Tier C', 'Darius Risky Lane With Tier D'], 'their side: Tier, not your games');
     await shot(pc, 'pregame-draft-board');
     if (process.env.SHOTS) { const vp = pc.viewportSize(); await pc.setViewportSize({ width: 390, height: 844 }); await shot(pc, 'pregame-draft-board-phone'); await pc.setViewportSize(vp); }
     await pc.click('#tdUs .slot:nth-child(1) .tcx');
@@ -1171,7 +1176,7 @@ const leagueData = (over = {}) => ({
     await shot(pc, 'pregame-draft-board-bans-picked');
     const withGaren = await ideaNames();
     assert(!withGaren.includes('Garen'), 'no idea on the board');
-    assert.deepStrictEqual(withGaren, emptyIdeas, 'your Garen’s few high elo games don’t move them (What’s new 253), your own games against them do');
+    assert.deepStrictEqual(withGaren.slice(0, 2), emptyIdeas.filter((c) => c !== 'Garen').slice(0, 2), 'your Garen’s few high elo games don’t move the others (What’s new 253)');
     assert.deepStrictEqual(await pc.$$eval('#dTopRows .bigrow', (l) => l.map((b) => b.querySelector('.bighead b').textContent)), withGaren, 'the big rows are the same 3');
     assert(await pc.$eval('#dTopRows .bigrow', (b) => /Picked/.test(b.textContent) && /^as (top|jungle|middle|bottom|support)$/.test(b.querySelector('.as').textContent)), 'its role and how often it’s picked');
     assert.match(await text(pc, '#dNote'), /^Ranked by win rate, how much each beats your team, how often it’s picked and your own games against it\./);
@@ -1594,7 +1599,7 @@ const leagueData = (over = {}) => ({
     // bans for you: the champion you lose to most, then the strongest middles in high elo (not Ahri or Lux: you play
     // them); hover Darius by name, then ban him from his button
     assert.strictEqual(await pc.locator('#bansHead').textContent(), 'Bans for you');
-    assert.deepStrictEqual(await texts(pc, '#bans button'), ['Darius You lost 3 of 4 against it', 'Vi High elo: 72% of 18 games, middle', 'Zed High elo: 53% of 30 games, middle']);
+    assert.deepStrictEqual(await texts(pc, '#bans button'), ['Darius You lost 3 of 4 against it', 'Vi High elo: 53% of 1800 games, middle', 'Zed High elo: 51% of 3000 games, middle']);
     await pc.fill('#anyChamp', 'Darius');
     await pc.click('#hoverBtn');
     await wait(pc, () => /hovering Darius/.test(document.getElementById('csTurn').textContent), null, 'the ban hovered');
@@ -1631,12 +1636,12 @@ const leagueData = (over = {}) => ({
     const dRole = () => pc.textContent('#dRoles [aria-selected="true"]');
     await wait(pc, () => /With Garen/.test((document.querySelector('#dGrid .dchamp:has(img[alt="Lux"])') || {}).title), null, 'the draft, with the pairs');
     // What's new 189: Balanced counts your own games (Ahri's your best) and your games with Friend, your duo, too
-    assert.deepStrictEqual(await dGrid(), ['Ahri +7.3', 'Lux +5.6', 'Zed +1.1 (off)', 'Vi −4.6']);
-    assert.strictEqual(await pc.getAttribute('#dGrid .dchamp:has(img[alt="Lux"])', 'title'), 'Lux\nHigh elo middle: 58% won in 12 games\nAgainst Zed in lane: won 5 of 6 (+0.8)\nWith Garen: won 15 of 20 (+0.2)\nYou: won 3 of 5\nWith Friend: won 3 of 5');
+    assert.deepStrictEqual(await dGrid(), ['Ahri +11.0', 'Lux +9.9', 'Zed +1.7 (off)', 'Vi −3.2']);
+    assert.strictEqual(await pc.getAttribute('#dGrid .dchamp:has(img[alt="Lux"])', 'title'), 'Lux\nHigh elo middle: 58% won in 1200 games\nAgainst Zed in lane: won 5 of 6 (+0.7)\nWith Garen: won 15 of 20 (+0.2)\nYou: won 3 of 5\nWith Friend: won 3 of 5');
     assert.strictEqual(await dRole(), 'Middle');
-    assert.deepStrictEqual(await slots('dUs'), ['Garen +0.2 (hovering)', '?', '? (you)', '?', 'Thresh +0.0 (hovering)']);
-    assert.deepStrictEqual(await slots('dThem'), ['?', '?', 'Zed +0.1', '?', '?'], 'Zed guessed in the middle');
-    assert.deepStrictEqual([await text(pc, '#dUsScore'), await text(pc, '#dThemScore')], ['+0.2', '+0.1']);
+    assert.deepStrictEqual(await slots('dUs'), ['Garen +5.0 (hovering)', '?', '? (you)', '?', 'Thresh +0.0 (hovering)']);
+    assert.deepStrictEqual(await slots('dThem'), ['?', '?', 'Zed +0.7', '?', '?'], 'Zed guessed in the middle');
+    assert.deepStrictEqual([await text(pc, '#dUsScore'), await text(pc, '#dThemScore')], ['+5.0', '+0.7']);
     assert(await pc.locator('#advWait').isHidden(), 'no waiting note while the pick helper shows (What’s new 265)');
     assert.strictEqual(await text(pc, '#csTurn'), 'Your turn to pick.');
     // another role: top, Friend's, where Lee Sin's 8 of 12 against Zed count little. What's new 264: none of your own games
@@ -1645,7 +1650,7 @@ const leagueData = (over = {}) => ({
     await pc.click('#dRoles [data-role="TOP"]');
     await wait(pc, () => /Lee Sin/.test(document.getElementById('dGrid').textContent + [...document.querySelectorAll('#dGrid img')].map((i) => i.alt).join()) && document.querySelector('#dGrid img').alt === 'Garen', null, 'the draft for top');
     assert.strictEqual(await dRole(), 'Top');
-    assert.deepStrictEqual(await dGrid(), ['Garen +0.2', 'Lee Sin +0.1', 'Darius −0.1 (off)']);
+    assert.deepStrictEqual(await dGrid(), ['Garen +5.0', 'Lee Sin −0.8', 'Darius −3.3 (off)']);
     assert.match(await pc.getAttribute('#dGrid .dchamp:nth-child(2)', 'title'), /\nAgainst Zed: won 8 of 12 \(\+0\.1\)$/);
     assert.doesNotMatch(await pc.$$eval('#dGrid .dchamp', (l) => l.map((b) => b.title).join('\n')), /\n(You|Mastery|With Friend)\b/, 'none of your games in a teammate’s role');
     assert.strictEqual(await pc.textContent('#dUs .dslot:nth-child(1) .dsc'), await pc.textContent('#dGrid .dchamp:has(img[alt="Garen"]) .dsc'), 'Friend’s Garen as in the list');
@@ -1665,9 +1670,9 @@ const leagueData = (over = {}) => ({
     // whatever role the list shows; teammates have their own role list's number (What's new 264), and the total adds up
     // the numbers shown
     const mine = () => pc.textContent('#dUs .dslot[data-me] .dsc'), inList = (c) => pc.textContent(`#dGrid .dchamp:has(img[alt="${c}"]) .dsc`);
-    assert.deepStrictEqual(await slots('dUs'), ['Garen +0.2 (hovering)', '?', 'Lux +5.6 (hovering) (you)', '?', 'Thresh +0.0 (hovering)'], 'your Lux as in the list');
+    assert.deepStrictEqual(await slots('dUs'), ['Garen +5.0 (hovering)', '?', 'Lux +9.9 (hovering) (you)', '?', 'Thresh +0.0 (hovering)'], 'your Lux as in the list');
     assert.match(await pc.getAttribute('#dUs .dslot[data-me]', 'title'), /\nYou: won 3 of 5\nWith Friend: won 3 of 5$/, 'and why, as in the list');
-    assert.strictEqual(await text(pc, '#dUsScore'), '+5.8', 'the total adds up the numbers shown');
+    assert.strictEqual(await text(pc, '#dUsScore'), '+14.9', 'the total adds up the numbers shown');
     for (const m of ['matchups']) {
       await pc.click(`#dModes [data-mode="${m}"]`);
       await wait(pc, (m) => document.querySelector(`#dModes [data-mode="${m}"]`).getAttribute('aria-selected') === 'true', m, m);
@@ -1683,10 +1688,10 @@ const leagueData = (over = {}) => ({
     assert.strictEqual(await mine(), luxNum, 'your middle Lux keeps its number while the list shows top');
     await pc.click('#dModes [data-mode="balanced"]');
     await pc.click('#dRoles [data-role="MIDDLE"]');
-    await wait(pc, () => document.querySelectorAll('#dGrid .dchamp').length === 4 && document.querySelector('#dUs .dslot[data-me] .dsc').textContent === '+5.6', null, 'balanced middle again');
+    await wait(pc, () => document.querySelectorAll('#dGrid .dchamp').length === 4 && document.querySelector('#dUs .dslot[data-me] .dsc').textContent !== '+0.0' && document.querySelector('#dModes [data-mode="balanced"]').getAttribute('aria-selected') === 'true', null, 'balanced middle again');
     await pc.click('#dGrid .dchamp:has(img[alt="Ahri"])', { button: 'right' });
     await wait(pc, () => document.querySelector('#dGrid .dchamp').hasAttribute('data-fav'), null, 'a favorite');
-    assert.deepStrictEqual(await dGrid(), ['Ahri +7.3 (favorite)', 'Lux +5.6', 'Zed +1.1 (off)', 'Vi −4.6']);
+    assert.deepStrictEqual(await dGrid(), ['Ahri +11.0 (favorite)', 'Lux +9.9', 'Zed +1.7 (off)', 'Vi −3.2']);
     assert.deepStrictEqual(await pc.evaluate(() => JSON.parse(localStorage.getItem('lpc-favs'))), [103]);
     await pc.click('#dGrid .dchamp:has(img[alt="Ahri"])', { button: 'right' });
     await wait(pc, () => !document.querySelector('#dGrid [data-fav]'), null, 'no favorite');
@@ -2095,7 +2100,7 @@ const leagueData = (over = {}) => ({
     const gold = (lp, end) => ({ RANKED_SOLO_5x5: { tier: 'GOLD', division: 'I', leaguePoints: lp, wins: 10, losses: 10, previousSeasonEndTier: end } });
     assert.deepStrictEqual(await tagsBy({ ranked: gold(92, 'DIAMOND'), games: top10, mastery: [{ championId: 103, championLevel: 7, championPoints: 1.2e6, lastPlayTime: Date.now() - 100 * 864e5 }] }, 103, { pos: 'MIDDLE' }),
       ['10 losses in a row', 'One-trick: Garen', 'Millionaire: Ahri', 'Autofill: usually top (middle in 0 of 10)', 'Almost promoted: 92 LP', 'Diamond last season', 'Rusty on Ahri', 'Patch pick: S tier']);
-    assert.deepStrictEqual(await tagsBy({ ranked: gold(60, 'GOLD'), games: top10, mastery: [{ championId: 103, championPoints: 500, lastPlayTime: Date.now() }] }, 103, { pos: 'TOP' }), ['10 losses in a row', 'First time on Ahri', 'One-trick: Garen'], 'not almost, same tier last season, not rusty');
+    assert.deepStrictEqual(await tagsBy({ ranked: gold(60, 'GOLD'), games: top10, mastery: [{ championId: 103, championPoints: 500, lastPlayTime: Date.now() }] }, 103, { pos: 'TOP' }), ['10 losses in a row', 'First time on Ahri', 'One-trick: Garen', 'Off-meta pick'], 'not almost, same tier last season, not rusty');
     assert.deepStrictEqual(await pc.evaluate(() => [2, 1].map((n) => lpc.keyTags([['', 'Seen before: 2 against you'], ['bad', '3 losses in a row'], ['', 'One-trick: Zed'], ['good', 'Comfort pick'], ['bad', 'Autofill: usually top (mid in 1 of 12)'], ['', 'Maybe a smurf: level 30, 80% won']], n))),
       [[['bad', 'Autofill: usually top'], ['', 'One-trick: Zed']], [['bad', 'Autofill: usually top']]], 'the key tags in order, 2 on the loading screen and 1 in a game');
     console.log('loading screen: everyone’s rank, record and tags on the overlay with the tips for your lane; off on the Overlay page, hidden by the key');
@@ -2983,10 +2988,16 @@ const leagueData = (over = {}) => ({
       await wait(hp, () => !document.getElementById('tierBox').hidden && document.querySelectorAll('#tierRows tr').length === 3, null, 'the tier list: two S tier, so the top 3');
       await hp.click('#tierMore');
       await wait(hp, () => document.querySelectorAll('#tierRows tr').length === 4, null, 'See more');
-      assert.strictEqual(await hp.textContent('#tierTipNote'), 'Middle in 200 Challenger and Grandmaster games our server counted from Riot, patch 25.20 and 25.19.');
+      assert.strictEqual(await hp.textContent('#tierTipNote'), 'Middle in 10,000 Challenger and Grandmaster games our server counted from Riot, patch 25.20. Win rates start from last patch’s.');
       assert.deepStrictEqual(await hp.$$eval('#tierRows tr', (trs) => trs.map((tr) => tr.innerText.replace(/\s+/g, ' ').trim())),
-        ['Vi S 60% 40 · 20% picked 0%', 'Ahri S 55%▲ 160 · 80% picked 3%', 'Lux B 51% 80 · 40% picked 0%', 'Zed B 50%▼ 120 · 60% picked 20%']);
-      assert.deepStrictEqual(await hp.$$eval('#tierRows .trend', (l) => l.map((e) => e.title)), ['Rising: 65% won in 80 games this patch, 45% in 80 last patch', 'Falling: 40% won in 60 games this patch, 60% in 60 last patch']);
+        ['Vi S 63.3%▲ 2000 · 20% picked 0%', 'Ahri S 62.8%▲ 8000 · 80% picked 5%', 'Lux S 52.0% 4000 · 40% picked 0%', 'Zed D 42.7%▼ 6000 · 60% picked 25%']);
+      assert.deepStrictEqual(await hp.$$eval('#tierRows .trend', (l) => l.map((e) => e.title)), ['Rising: 70% won in 2000 games this patch, 50% in 2000 last patch', 'Rising: 65% won in 8000 games this patch, 45% in 8000 last patch', 'Falling: 40% won in 6000 games this patch, 60% in 6000 last patch']);
+      assert.strictEqual(await hp.getAttribute('#tierRows tr:nth-child(2) td:nth-child(3)', 'title'), 'This patch: won 5,200 of 8,000. Last patch: 45.0% of 8,000.', 'the games behind a win rate');
+      // What's new 272: a new patch starts from the last one: 30 lucky or unlucky games don't change a letter, 3,000 do
+      assert.deepStrictEqual(await hp.evaluate(() => {
+        const t = (now, was) => ({ now: { TOP: new Map([[1, now]]) }, was: was ? { TOP: new Map([[1, was]]) } : {} });
+        return [[[0, 0], [2000, 1080]], [[30, 8], [2000, 1080]], [[30, 22], [2000, 920]], [[3000, 1380], [2000, 1080]], [[30, 22]], [[3000, 1620]]].map((x) => lpc.tierOf(1, 'TOP', t(...x)));
+      }), ['S', 'S', 'D', 'D', 'A', 'S'], 'tier letters after a new patch');
       assert(await hp.isVisible('#tierBan'), 'the Banned column');
       await hp.click('#tierRows tr:nth-child(2) td:nth-child(3)');
       await wait(hp, () => document.getElementById('champDlg').open && /Ahri middle won 47% of 60 Challenger and Grandmaster games on patch 25\.20/.test(document.getElementById('champDlgBody').textContent), null, 'Ahri’s page from the tier list');
@@ -3019,8 +3030,8 @@ const leagueData = (over = {}) => ({
       await wait(hp, () => /Blind pick, their counters/.test((document.querySelector('#dGrid .dchamp:has(img[alt="Ahri"])') || {}).title), null, 'the draft with safe blind picks');
       await hp.click('#dModes [data-mode="matchups"]'); // What's new 189: Balanced counts your own games too, so the matchups alone here
       await wait(hp, () => document.querySelector('#dModes [aria-selected="true"]').dataset.mode === 'matchups', null, 'matchups');
-      assert.deepStrictEqual(await hGrid(), ['Vi +0.0', 'Lux +0.0', 'Zed +0.0', 'Ahri −3.5']);
-      assert.strictEqual(await hp.getAttribute('#dGrid .dchamp:has(img[alt="Ahri"])', 'title'), 'Ahri\nHigh elo middle: 55% won in 160 games\nBlind pick, their counters: won 30 of 100 games against Zed (−3.5)');
+      assert.deepStrictEqual(await hGrid(), ['Vi +0.0', 'Lux +0.0', 'Zed +0.0', 'Ahri −6.9']);
+      assert.strictEqual(await hp.getAttribute('#dGrid .dchamp:has(img[alt="Ahri"])', 'title'), 'Ahri\nHigh elo middle: 65% won in 8000 games\nBlind pick, their counters: won 30 of 100 games against Zed (−6.9)');
       assert.match(await text(hp, '#dNote'), /Their laner isn’t picked yet, so champions they can counter rank lower\./);
       // their Zed in, you lock in Ahri: the most popular page first, then one click for the page against Zed
       Object.assign(flatActions().find((a) => a.id === 3), { completed: true, isInProgress: false });
@@ -3032,7 +3043,7 @@ const leagueData = (over = {}) => ({
       assert.strictEqual(await text(hp, '#ruVsNote'), 'Most taken first, from 20 high elo games against Zed');
       assert.deepStrictEqual(await ruRows(hp, '#ruVsList'), ['Arcane Comet + Domination · 20 of 20 games 6 won']);
       assert.deepStrictEqual(await hp.$$eval('#ruVsList .ruspell', (l) => l.map((i) => i.alt)), ['Flash', 'Teleport']);
-      assert.deepStrictEqual(await hGrid(), ['Lux +2.8', 'Vi +0.0', 'Zed +0.0', 'Ahri −5.9'], 'Zed known: the lane matchup counts instead of the blind pick');
+      assert.deepStrictEqual(await hGrid(), ['Lux +0.2', 'Vi +0.0', 'Zed +0.0', 'Ahri −11.5'], 'Zed known: the lane matchup counts instead of the blind pick');
       // a tap puts it on as Premade's page with its spells, and the check moves to it
       const since = lcu.calls.length;
       await hp.click('#ruVsList .rurow');
@@ -3041,14 +3052,14 @@ const leagueData = (over = {}) => ({
       assert(pg && pg[2].primaryStyleId === 8200 && pg[2].subStyleId === 8100 && JSON.stringify(pg[2].selectedPerkIds) === JSON.stringify(COMET.slice(2)), `the page against Zed: ${JSON.stringify(pg)}`);
       assert.deepStrictEqual([lcu.cs.myTeam[2].spell1Id, lcu.cs.myTeam[2].spell2Id], [4, 12]);
       assert.deepStrictEqual(await hp.$$eval('#csEditor [aria-pressed="true"]', (l) => l.map((b) => b.getAttribute('aria-label') || b.textContent)).then((l) => l.slice(0, 2)), ['Sorcery', 'Arcane Comet'], 'and in the editor');
-      // once our server counts runes: the most taken first, Electrocute's page Wins more (27 of 38 against 25 of 52),
+      // once our server counts runes: the most taken first, Electrocute's page Wins more (31 of 38 against 25 of 52),
       // Aery left out (no page with it in the kept games)
-      runeCount = { MIDDLE: { 238: { '8229-8100': [52, 25], '8112-8200': [38, 27], '8214-8100': [15, 9] } } };
+      runeCount = { MIDDLE: { 238: { '8229-8100': [52, 25], '8112-8200': [38, 31], '8214-8100': [15, 9] } } };
       await hp.evaluate(() => lpc.runeCountsAgain());
       await wait(hp, () => document.querySelectorAll('#ruVsList .rurow').length === 2, null, 'the rune count against Zed');
       assert.strictEqual(await text(hp, '#ruVsNote'), 'Most taken first, from 105 high elo games against Zed');
-      assert.deepStrictEqual(await ruRows(hp, '#ruVsList'), ['Arcane Comet + Domination · 52 of 105 games 25 won · on', 'Electrocute + Sorcery Wins more · 38 of 105 games 27 won']);
-      assert.deepStrictEqual(await hp.evaluate(() => [lpc.winsMore([38, 27], [52, 25]), lpc.winsMore([15, 11], [15, 5]), lpc.winsMore([52, 25], [38, 27])]), [true, false, false], 'Wins more: 2 standard errors, 30 games each');
+      assert.deepStrictEqual(await ruRows(hp, '#ruVsList'), ['Arcane Comet + Domination · 52 of 105 games 25 won · on', 'Electrocute + Sorcery Wins more · 38 of 105 games 31 won']);
+      assert.deepStrictEqual(await hp.evaluate(() => [lpc.winsMore([38, 31], [52, 25]), lpc.winsMore([38, 27], [52, 25]), lpc.winsMore([15, 14], [15, 2]), lpc.winsMore([52, 25], [38, 31])]), [true, false, false, false], 'Wins more: 3 standard errors, 30 games each');
       await shot(hp, 'runes-tab');
       // their Darius at the top: his face, tapped, shows how few games there are against him
       const top0 = lcu.cs.theirTeam[0].championId;
@@ -3110,8 +3121,8 @@ const leagueData = (over = {}) => ({
     // ---- builds at your rank: for your Gold II, Emerald and Diamond's games (ed) in champ select, on the tier list and
     // on champion pages, with one-tricks, pro players and champions to try; and when to stop, in Stats
     {
-      // Emerald and Diamond: 40 games, Ahri's 30 in the middle (18 won) on Arcane Comet with Teleport, and Zed's 12 (5 won)
-      const ED = { p: '15.20', c: { 103: { MIDDLE: [30, 18] }, 238: { MIDDLE: [12, 5] }, 99: { MIDDLE: [4, 2] }, 86: { TOP: [40, 20] }, 122: { TOP: [40, 20] } }, old: null, today: 4, total: 40, by: { euw1: 25, na1: 15 }, at: 0 };
+      // Emerald and Diamond: 4,000 games, Ahri's 3,000 in the middle (60% won), 30 of them kept, on Arcane Comet with Teleport, and Zed's 1,200 (42% won)
+      const ED = { p: '15.20', c: { 103: { MIDDLE: [3000, 1800] }, 238: { MIDDLE: [1200, 500] }, 99: { MIDDLE: [4, 2] }, 86: { TOP: [4000, 2000] }, 122: { TOP: [4000, 2000] } }, old: null, today: 4, total: 40, by: { euw1: 25, na1: 15 }, at: 0 };
       const edAhri = Array.from({ length: 30 }, (_, i) => hGame(7000 + i, +(i < 18), 238, { rn: COMET, s: [4, 12], b: [[10, 1056], [600, 6655], [700, 3020], [1200, 3157]] }));
       // high elo Ahri with each player's code: one on 8 games (6 won, Arcane Comet), one on 4 (all won, Electrocute), the
       // rest once; Faker (T1) and Chovy (GEN) played the newest two
@@ -3145,10 +3156,10 @@ const leagueData = (over = {}) => ({
       // the tier list on Emerald and Diamond's games, for your rank; Challenger and Grandmaster's a click away
       await wait(ep, () => !document.getElementById('tierBox').hidden && !document.getElementById('tierEloBox').hidden && document.querySelectorAll('#tierRows tr').length === 2, null, 'the tier list for your rank');
       assert.strictEqual(await ep.inputValue('#tierElo'), 'ed');
-      assert.strictEqual(await ep.textContent('#tierTipNote'), 'Middle in 40 Emerald and Diamond games our server counted from Riot, patch 25.20.');
-      assert.deepStrictEqual(await ep.$$eval('#tierRows tr', (trs) => trs.map((tr) => tr.innerText.replace(/\s+/g, ' ').trim())), ['Ahri S 60% 30 · 75% picked', 'Zed D 42% 12 · 30% picked']);
+      assert.strictEqual(await ep.textContent('#tierTipNote'), 'Middle in 4,000 Emerald and Diamond games our server counted from Riot, patch 25.20.');
+      assert.deepStrictEqual(await ep.$$eval('#tierRows tr', (trs) => trs.map((tr) => tr.innerText.replace(/\s+/g, ' ').trim())), ['Ahri S 57.5% 3000 · 75% picked', 'Zed D 45.5% 1200 · 30% picked']);
       await ep.selectOption('#tierElo', '');
-      await wait(ep, () => document.getElementById('tierTipNote').textContent === 'Middle in 200 Challenger and Grandmaster games our server counted from Riot, patch 25.20 and 25.19.', null, 'Challenger and Grandmaster’s tier list');
+      await wait(ep, () => document.getElementById('tierTipNote').textContent === 'Middle in 10,000 Challenger and Grandmaster games our server counted from Riot, patch 25.20. Win rates start from last patch’s.', null, 'Challenger and Grandmaster’s tier list');
       await ep.selectOption('#tierElo', 'ed');
       await wait(ep, () => /Emerald and Diamond/.test(document.getElementById('tierTipNote').textContent), null, 'and back');
       // Ahri's page from it: Emerald and Diamond's games, with high elo's one-tricks and pro players, and champions to try

@@ -93,13 +93,24 @@ jobs:
           npm ci
           node build.js
           cp dist/Premade-Setup.exe dist/Premade-Setup.exe.blockmap dist/latest.yml ../../app/
+      # the League numbers, counted by numbers.yml (none before its first count)
+      - uses: actions/cache/restore@v4
+        with:
+          path: numbers
+          key: numbers-none
+          restore-keys: numbers-
       - name: Put the site together
         run: |
           mkdir -p out/test
           git archive ${{ steps.live.outputs.sha }} site | tar -x --strip-components=1 -C out
           git archive HEAD site | tar -x --strip-components=1 -C out/test
           rm -f out/_redirects out/test/_redirects
+          for d in out out/test; do # the page from its parts (none in a commit from before the split)
+            if [ -d $d/src ]; then cat $d/src/* > $d/index.html; rm -r $d/src $d/join.js; fi
+          done
+          sha256sum out/index.html out/test/index.html
           cp app/* out/
+          if [ -d numbers/site ]; then mv numbers/site out/numbers; fi
           cat out/latest.yml
           du -sh out out/test
       - uses: actions/upload-pages-artifact@v4

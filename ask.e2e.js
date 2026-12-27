@@ -3,6 +3,7 @@
 // card and its Test outside a game (an example answer), the speech recognition loaded in a game once ticked, and each
 // answer said out loud (speechSynthesis stubbed) from a game's state, with nothing new on the overlay.
 //   NODE_PATH=/path/to/node_modules node ask.e2e.js        (SHOTS=folder saves screenshots)
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');

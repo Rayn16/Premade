@@ -4,6 +4,7 @@
 // is in a game and back on after; a page picked in the menu fades in, one opened by a shortcut doesn't; a button shrinks
 // a little when pressed (not in Reduced); a dialog fades in from 95%; the overlay page has no motion rules at all.
 //   NODE_PATH=/path/to/node_modules node motion.e2e.js
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');

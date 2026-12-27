@@ -4,6 +4,7 @@
 // (What's new 234) the filter runs only while a friend hears the share: Ben in Ana's room watches it with its sound,
 // hides it, and 10 s later Ana's app stops the filter and its audio context sleeps; shown again, both start again.
 //   NODE_PATH=/path/to/node_modules node sharefilter.e2e.js        (peer@1.0.2, peerjs@1.5.4, playwright)
+require('./site/join');
 const fs = require('fs'), path = require('path'), http = require('http'), assert = require('assert');
 const { PeerServer } = require('peer');
 const { chromium } = require('playwright');
@@ -79,6 +80,21 @@ function fakeClient() {
       assert.deepStrictEqual(await page.evaluate(() => calls), ['mode', 'start'], 'filter on again: the filtered sound starts');
     }
     assert.strictEqual(await page.evaluate(() => acs), open, 'five rounds of off and on leave no audio context open');
+    // a filter that can't start: the share keeps the plain sound, and its audio context closes too (What's new 273)
+    await tick(false);
+    await pick();
+    await state(/^Screen audio is being shared with the room\.$/);
+    const plain = await page.evaluate(() => { const start = lpcClient.startFilteredAudio; lpcClient.startFilteredAudio = async () => { lpcClient.startFilteredAudio = start; return false; }; return acs; });
+    await tick(true);
+    await pick();
+    await state(/the filter could not start/);
+    await page.waitForFunction((n) => acs === n, plain, { timeout: 5000 });
+    await tick(false);
+    await pick();
+    await state(/^Screen audio is being shared with the room\.$/);
+    await tick(true);
+    await pick();
+    await state(/without Premade's voices or Discord/);
     await page.evaluate(() => { calls.length = 0; document.getElementById('generalShareBtn').click(); }); // stop sharing
     assert.deepStrictEqual(await page.evaluate(() => calls), ['stop'], 'stopping the share stops the filter');
     await page.waitForFunction((n) => acs === n - 1, open, { timeout: 5000 });

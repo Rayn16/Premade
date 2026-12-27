@@ -3,6 +3,7 @@
 // king), then three players with a local PeerServer: Ana and Ben play by clicking, Cat joins mid-game and watches,
 // Card Chess deals both the same cards, and the page's DOM nodes and listeners stay flat over 200 redraws and 3 games.
 //   NODE_PATH=/path/to/node_modules node chess.e2e.js
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');

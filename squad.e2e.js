@@ -5,6 +5,7 @@
 // next best, a lobby with only Ali, Invite your squad, champ select (the comp from the board, plans in the roles League
 // gave, a ban moving a plan at once, swaps beside a card), the squad kept after a restart, and never a /squad request.
 //   NODE_PATH=/path/to/node_modules node squad.e2e.js        (SHOTS=folder saves screenshots)
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');

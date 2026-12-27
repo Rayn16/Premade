@@ -3,6 +3,7 @@
 // and the app's lines, says OK / FIX / -- per line, is copied, and leaves no test connection or camera track open
 // after five runs.
 //   node checkup.e2e.js
+require('./site/join');
 const fs = require('fs'), path = require('path'), http = require('http'), assert = require('assert');
 const { chromium } = require('playwright');
 

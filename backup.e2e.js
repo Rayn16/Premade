@@ -4,6 +4,7 @@
 // meanwhile doesn't lock its owner out, that a server that's down isn't asked without a pause, and that a room with a
 // password never uses the backup.
 // Needs the npm packages peer@1.0.2, peerjs@1.5.4 and playwright; run with NODE_PATH listing their node_modules.
+require('./site/join');
 const fs = require('fs'), path = require('path'), http = require('http'), net = require('net'), assert = require('assert');
 const { PeerServer } = require('peer');
 const { chromium } = require('playwright');
@@ -112,6 +113,42 @@ http.createServer((q, r) => {
 
     down = false;
     for (const p of [ana, ben, cat, dee]) await on(p, false, 'the hidden room back on ours');
+    // why joining failed, and nothing kept of rooms while Past sessions is hidden (What's new 273): Fay's PC has a session
+    // and a room's chat from 40 days ago, which go, and ones from yesterday, which stay
+    const fay = await player('Fay');
+    await fay.goto(`${URL_}#fayroom`);
+    const db = (put) => fay.evaluate(async (put) => {
+      const out = {};
+      for (const [name, store, key] of [['premade-sessions', 'sessions', 'id'], ['premade-roomchat', 'rooms', 'room']]) {
+        const d = await new Promise((ok) => { const r = indexedDB.open(name, 1); r.onsuccess = () => ok(r.result); });
+        const t = d.transaction(store, 'readwrite').objectStore(store), day = 864e5, now = Date.now();
+        if (put) for (const [k, n] of [['old', 40], ['new', 1]]) t.put({ [key]: k, room: k, start: now - n * day, end: now - n * day, at: now - n * day, people: [], msgs: [] });
+        out[store] = await new Promise((ok) => { const r = t.getAllKeys(); r.onsuccess = () => ok(r.result); });
+        d.close();
+      }
+      return out;
+    }, put);
+    await until(fay, () => window.lpc, null, 'Fay’s page');
+    await db(true);
+    await fay.reload();
+    await until(fay, () => window.lpc, null, 'Fay’s page again');
+    await fay.waitForTimeout(6000);
+    assert.deepStrictEqual(await db(), { sessions: ['new'], rooms: ['new'] }, 'over 30 days: gone at the start');
+    const fails = async (name, re) => {
+      await fay.evaluate((n) => { window.gum ||= navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('test', n); }; }, name);
+      await fay.click('#joinBtn');
+      await until(fay, (r) => new RegExp(r).test(document.getElementById('msg').textContent), re.source, `“${re.source}”`);
+    };
+    await fails('NotFoundError', /^Voice chat needs a microphone/);
+    await fails('AbortError', /^Something went wrong while joining/);
+    await fay.evaluate(() => { navigator.mediaDevices.getUserMedia = window.gum; });
+    await fay.click('#joinBtn');
+    await on(fay, false, 'Fay in a room');
+    const gus = await player('Gus');
+    await join(gus, 'fayroom');
+    await live(fay, ['Gus'], 'Fay with Gus');
+    await fay.waitForTimeout(2500);
+    assert.deepStrictEqual(await db(), { sessions: ['new'], rooms: ['new'] }, 'the room she’s in now isn’t kept');
     console.log('backup: all passed');
   } catch (e) { console.error(e); process.exitCode = 1; } finally { await browser.close(); process.exit(); }
 })();

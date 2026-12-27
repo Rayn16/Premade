@@ -3,6 +3,7 @@
 // fastest kill's HP each second; site/meter.html shows the pace against it and starts a test from its flask button.
 // Deaths on the meter add up over a whole dungeon run (What's new 140): from Aion 2's map log to the next dungeon.
 // Needs playwright: NODE_PATH=$(npm root -g) node aiondps.e2e.js
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');

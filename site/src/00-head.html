@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Premade</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#010a13">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<script>
+  if (window.lpcClient) document.documentElement.classList.add('in-client'); // the Windows client (client/preload.js)
+  if (window.lpcClient && window.lpcClient.lcu) document.documentElement.classList.add('has-lcu'); // version 1.6+: League's own client
+  if (!navigator.mediaDevices?.getDisplayMedia) document.documentElement.classList.add('phone'); // phones and tablets can't share a screen, so their screen controls are hidden (.pc-only)
+  if (/\/test\/[^/]*$/.test(location.pathname)) document.documentElement.classList.add('test-version'); // Test version first (Settings > App)
+  try { document.documentElement.style.setProperty('--zoom', Math.min(2, Math.max(0.7, +JSON.parse(localStorage.getItem('lpc-opts')).zoom || 1))); } catch {} // App size (Settings > Look)
+  try { document.documentElement.classList.toggle('slim-rail', !!JSON.parse(localStorage.getItem('lpc-opts')).slimRail); } catch {} // the sidebar's size (What's new 178)
+  try { document.documentElement.classList.toggle('fr-slim', JSON.parse(localStorage.getItem('lpc-opts')).frSlim !== false); } catch {} // Profile's friends column: faces only (What's new 220)
+  // What's new 184, at first paint and again when they change: Just League (Settings, App), and Aion 2 / RE4 co-op only
+  // for whoever ticked them in What you play (nothing saved: both show; a list saved before RE4 co-op was a choice keeps it)
+  window.lpcRoot = () => {
+    const r = document.documentElement.classList, get = (k) => { try { return localStorage.getItem(k); } catch { return null; } }, plays = get('lpc-plays');
+    let just = false; try { just = !!JSON.parse(get('lpc-opts')).justLeague; } catch {}
+    r.toggle('just-league', just);
+    r.toggle('no-aion', plays !== null && !plays.split(',').includes('aion'));
+    r.toggle('no-re4', plays !== null && !!get('lpc-plays-re4') && !plays.split(',').includes('re4'));
+    r.toggle('no-val', !get('lpc-val-seen')); // What's new 266: Valorant only on a PC where it has run
+  };
+  lpcRoot();
+</script>
