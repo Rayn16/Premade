@@ -15,7 +15,7 @@ const ID = `lolprox-${ROOM}-`;
 let down = true, asked = 0; // asked: sockets asked of ours while it was down
 const socks = new Set(), onBackup = new Set();
 
-PeerServer({ host: '127.0.0.1', port: 9122, path: '/' });
+const ours = PeerServer({ host: '127.0.0.1', port: 9122, path: '/' });
 const backup = PeerServer({ host: '127.0.0.1', port: 9123, path: '/' });
 backup.on('connection', (c) => onBackup.add(c.getId()));
 backup.on('disconnect', (c) => onBackup.delete(c.getId()));
@@ -90,6 +90,8 @@ http.createServer((q, r) => {
     await live(dee, ['Ana', 'Ben', 'Cat'], 'Dee with everyone');
     await live(ana, ['Ben', 'Cat', 'Dee'], 'Ana with everyone');
     for (const p of [ana, ben, cat, dee]) await on(p, false, 'everyone on ours');
+    await live(ben, ['Ana', 'Cat', 'Dee'], 'Ben with everyone'); // or a pair still connecting as ours shuts can't in a hidden room
+    await live(cat, ['Ana', 'Ben', 'Dee'], 'Cat with everyone');
 
     // hidden on the backup: off it at once, the voice stays, and ours isn't asked without a pause
     shut();
@@ -149,6 +151,18 @@ http.createServer((q, r) => {
     await live(fay, ['Gus'], 'Fay with Gus');
     await fay.waitForTimeout(2500);
     assert.deepStrictEqual(await db(), { sessions: ['new'], rooms: ['new'] }, 'the room she’s in now isn’t kept');
+
+    // ours goes down the moment Hal comes in, before reaching anyone: they all find each other as soon as they're on the
+    // backup, not on the 15 s round of dialling
+    const hal = await player('Hal');
+    await hal.goto(`${URL_}#fayroom`);
+    ours.once('message', shut); // Hal's first offer
+    await hal.click('#joinBtn');
+    await on(hal, true, 'Hal on the backup');
+    for (const p of [fay, gus]) await on(p, true, 'Fay and Gus on the backup');
+    const t = Date.now();
+    await live(hal, ['Fay', 'Gus'], 'Hal with Fay and Gus');
+    assert(Date.now() - t < 5000, `Hal reached them ${Date.now() - t} ms after all three were on the backup`);
     console.log('backup: all passed');
   } catch (e) { console.error(e); process.exitCode = 1; } finally { await browser.close(); process.exit(); }
 })();

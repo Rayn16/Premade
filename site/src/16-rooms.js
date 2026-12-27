@@ -74,21 +74,23 @@
       }
       if (err.type !== 'peer-unavailable') console.warn('PeerJS:', err.type, err.message);
     });
-    const owner = peer;
+    const owner = peer, dialAll = () => { for (let s = 0; s < SLOTS; s++) if (!owner.ids || owner.ids.has(idFor(s))) dial(s); }; // who's in, when the server said (roomMsgs)
     peer.on('open', () => {
       if (peer !== owner) return;
       clearTimeout(roomReconnectTimer);
       roomReconnectTimer = null;
       roomReconnectAttempt = 0;
       owner.openAt = performance.now();
-      say(roomNote()); toServer(); render(); redial();
+      say(roomNote()); toServer(); render();
+      dialing.clear(); // a try still going when the server went is lost
+      redial(); dialAll();
     }); // back after a dropped connection
     peer.on('disconnected', () => { // retry the room server promptly, then with backoff while the five-second heartbeat keeps checking
       say(lostNote());
       render();
       reconnectRoomServer(owner, true);
     });
-    for (let s = 0; s < SLOTS; s++) if (!peer.ids || peer.ids.has(idFor(s))) dial(s); // who's in, when the server said (roomMsgs)
+    dialAll();
     say(roomNote());
     if (!auto) view('voice');
     render();
