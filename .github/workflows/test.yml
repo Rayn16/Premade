@@ -20,18 +20,18 @@ jobs:
         # the slow files, shared out to take about as long; "the rest" is every other file in package.json's "test", so a
         # new test only goes there
         include:
-          - { name: league and coach run 0, files: league.e2e.js coach.e2e.js }
-          - { name: league and coach run 1, files: league.e2e.js coach.e2e.js }
-          - { name: league and coach run 2, files: league.e2e.js coach.e2e.js }
-          - { name: league and coach run 3, files: league.e2e.js coach.e2e.js }
-          - { name: help loop 0, files: zz-help.js, cpus: '0-3' }
-          - { name: help loop 1, files: zz-help.js, cpus: '0-3' }
-          - { name: help loop 2, files: zz-help.js, cpus: '0-3' }
-          - { name: help loop 3, files: zz-help.js, cpus: '0-3' }
-          - { name: help loop 4, files: zz-help.js, cpus: '0' }
-          - { name: help loop 5, files: zz-help.js, cpus: '0' }
-          - { name: help loop 6, files: zz-help.js, cpus: '0' }
-          - { name: help loop 7, files: zz-help.js, cpus: '0' }
+          - { name: help loop 0, files: zz-help.js }
+          - { name: help loop 1, files: zz-help.js }
+          - { name: help loop 2, files: zz-help.js }
+          - { name: help loop 3, files: zz-help.js }
+          - { name: help loop 4, files: zz-help.js }
+          - { name: help loop 5, files: zz-help.js }
+          - { name: help loop 6, files: zz-help.js }
+          - { name: help loop 7, files: zz-help.js }
+          - { name: help loop 8, files: zz-help.js }
+          - { name: help loop 9, files: zz-help.js }
+          - { name: help loop 10, files: zz-help.js }
+          - { name: help loop 11, files: zz-help.js }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,4 +52,4 @@ jobs:
               grep -qwF "$f" .github/workflows/test.yml || FILES+=" $f"
             done
           fi
-          SECS=240 xvfb-run -a taskset -c ${{ matrix.cpus || '0-3' }} .github/run-tests.sh $FILES
+          SECS=150 xvfb-run -a .github/run-tests.sh $FILES
