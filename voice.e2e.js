@@ -756,6 +756,8 @@ const contrast = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a),
     // code, is turned away, but finds it at the top of her Open voice rooms and joins without typing the password
     const fay = await player(browser, 'Fay', [1920, 1080], { denoise: true });
     await fay.context().addInitScript(() => localStorage.setItem('lpc-code', 'Fay#P-faycod'));
+    let fayInbox = null;
+    if (!process.env.PEER) await fay.context().routeWebSocket(/\/inbox\?/, (ws) => { fayInbox = ws; }); // our server's inbox
     await fay.goto(URL_);
     const FAY = await fay.evaluate(() => localStorage.getItem('lpc-code')); // her Premade code, which her page asks with
     await ana.evaluate((n) => localStorage.setItem('lpc-hide-allow', JSON.stringify([n])), FAY);
@@ -782,7 +784,8 @@ const contrast = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a),
     await fay.click('#joinBtn');
     await waitFor(fay, () => lpc.slot() < 0 && !document.getElementById('key').hidden && /is locked/.test(document.getElementById('msg').textContent), null, 'Fay turned away');
     assert.strictEqual((await others(ana)).length, 2, 'Fay never showed up for Ana');
-    await fay.click('#refreshOpenRooms');
+    if (fayInbox) fayInbox.send('rooms'); // the list changed: her page asks for it now (What's new 275)
+    else await fay.click('#refreshOpenRooms');
     await waitFor(fay, (r) => { const row = document.querySelector('#openRooms .toolbar'); return !!row && row.textContent.includes(r.toUpperCase()) && /Shared with you by Ana/.test(row.textContent); }, ROOM, 'Ana\'s room on top of Fay\'s Open voice rooms');
     await fay.click('#openRooms .toolbar button');
     await hears(fay, ['Ana', 'Ben', 'Cat'], null, 'Fay in from her list, no password typed');

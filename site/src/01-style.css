@@ -1197,10 +1197,67 @@ output.vend { font-family: var(--mono); }
 .stickers img { width: 36px; height: 36px; border-radius: 4px; border: 2px solid transparent; }
 .stickers img[data-s="none"] { filter: grayscale(1); opacity: 0.35; }
 .stickers img[data-s="won"] { border-color: var(--gold); }
-.patchlist, .champpage { display: grid; gap: 14px; }
-.patchchamp, .champpage section { display: grid; gap: 8px; }
-.patchchamp ul, .champpage ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 14px; }
-#champDlgPic { width: 56px; height: 56px; }
+.patchlist { display: grid; gap: 14px; }
+.patchchamp { display: grid; gap: 8px; }
+.patchchamp ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 14px; }
+/* a champion's page (What's new 276): its splash fading into the page, the matchup map beside the one picked, then the rest.
+   Its own container, as the dialog isn't in .app */
+#champDlg { width: min(980px, calc(100vw / var(--zoom, 1) - 32px)); }
+.cpage { container: app / inline-size; }
+.cphead { position: relative; display: grid; align-content: end; gap: 16px; min-height: 172px; padding: 24px 28px; overflow: hidden; }
+.cphead > .cart { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; }
+.cphead::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 30%, transparent), color-mix(in srgb, var(--panel) 62%, transparent) 50%, var(--panel)); }
+.cphead > :not(.cart) { position: relative; z-index: 1; }
+.cphead h2 { margin: 0; font-size: 32px; font-weight: 600; line-height: 1.1; }
+.cphead > .vx { position: absolute; top: 16px; right: 16px; }
+.cphead > .vx, .cphead select { background-color: color-mix(in srgb, var(--panel) 72%, transparent); color: var(--fg); }
+.crowtop, .crowtop > div { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.crowtop { justify-content: space-between; }
+.crowtop .tabs { gap: 4px; padding: 0; border: 0; }
+.cfig { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--muted); }
+.cfig > b { display: grid; gap: 4px; font-weight: 400; } .cfig strong { font-size: 17px; font-weight: 600; line-height: 1; color: var(--fg); font-variant-numeric: tabular-nums; }
+.cfig .sbring { width: 40px; height: 40px; } .cfig .sbring b { display: none; } .cfig .sbring circle + circle { stroke: var(--fg); }
+.cbody { display: grid; gap: 32px; padding: 20px 28px 28px; }
+.cbody h3 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
+.ctwo { display: grid; grid-template-columns: minmax(0, 1fr) 272px; gap: 32px 24px; }
+.ctwo.even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cmap { position: relative; height: 372px; }
+.cmap::before, .cmap::after { content: ""; position: absolute; background: var(--line); }
+.cmap::before { left: 50%; top: 20px; bottom: 20px; width: 1px; } .cmap::after { top: 50%; left: 0; right: 0; height: 1px; }
+.cax { position: absolute; z-index: 1; padding: 0 8px; background: var(--panel); font-size: 12px; color: var(--muted); }
+.cax.t, .cax.b { left: 50%; transform: translateX(-50%); } .cax.t { top: 0; } .cax.b { bottom: 0; }
+.cax.l, .cax.r { top: 50%; transform: translateY(-50%); } .cax.l { left: 0; padding-left: 0; } .cax.r { right: 0; padding-right: 0; }
+.cpage [data-k="great"] { --kc: var(--g-great); } .cpage [data-k="good"] { --kc: var(--g-good); } .cpage [data-k="risky"] { --kc: var(--g-risky); }
+.cfoe { padding: 0; border: 2px solid var(--kc, var(--line)); border-radius: 8px; background: var(--raised); color: var(--fg); overflow: hidden; cursor: pointer; }
+.cfoe img { display: block; width: 100%; height: 100%; }
+.cfoe[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 2px; }
+.cmap .cfoe { position: absolute; z-index: 2; left: var(--x); top: var(--y); width: var(--s); height: var(--s); transform: translate(-50%, -50%); }
+.cfoe span, .cfoe b, .chard { display: none; }
+.cother { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; font-size: 13px; color: var(--muted); } .cother .cfoe { width: 30px; height: 30px; }
+.cvs { display: grid; gap: 16px; align-content: start; font-size: 13px; color: var(--muted); scroll-margin: 16px; }
+.cvs > div { display: grid; gap: 8px; }
+.cvs > .cpair { display: flex; align-items: center; gap: 12px; } .cpair img { width: 48px; height: 48px; border-radius: 8px; } .cpair b { font-size: 17px; font-weight: 600; color: var(--fg); }
+.cline { display: flex; justify-content: space-between; align-items: baseline; } .cline b, .crune b { font-size: 15px; font-weight: 600; color: var(--fg); font-variant-numeric: tabular-nums; }
+.cbar { position: relative; height: 6px; border-radius: 3px; background: var(--soft-2); } .cbar > i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--kc, var(--fg)); }
+.cbar.mid::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--muted); }
+.crune { display: grid; grid-template-columns: 36px 22px minmax(0, 1fr) auto; gap: 8px; align-items: center; } .crune .rutag { grid-column: 3 / -1; justify-self: start; }
+.cwl { display: flex; flex-wrap: wrap; gap: 4px; } .cwl i { width: 14px; height: 14px; border-radius: 3px; background: var(--g-risky); } .cwl i.w { background: var(--g-great); }
+.cvs textarea { width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: none; color: var(--fg); font: 14px/1.45 var(--body); resize: vertical; field-sizing: content; }
+.ctk { position: relative; height: 56px; margin-bottom: 8px; } .ctk::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--line); }
+.ctk > img { position: absolute; top: 50%; width: 32px; height: 32px; border-radius: 6px; transform: translate(-50%, -50%); opacity: 0.75; } .ctk > img.me { z-index: 1; width: 48px; height: 48px; border-radius: 8px; opacity: 1; outline: 2px solid var(--fg); outline-offset: 2px; }
+.cends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.ckit { display: flex; flex-wrap: wrap; gap: 12px 24px; } .ckit > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.ckit .cit { width: 32px; height: 32px; border-radius: 6px; } .ckit > div:has(kbd) { gap: 4px; } .ckit kbd { display: grid; place-items: center; width: 22px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: var(--soft-2); color: var(--fg); font: 600 12px/1 var(--mono); }
+.csum { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; font-size: 14px; color: var(--muted); } .csum b { font-weight: 600; color: var(--fg); } .csum img { width: 24px; height: 24px; border-radius: 6px; }
+.clist { display: grid; gap: 20px; } .clist + .hint { margin-top: 16px; } .cbody ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 14px; }
+@container app (max-width: 860px) { .ctwo, .ctwo.even { grid-template-columns: minmax(0, 1fr); } }
+@container app (max-width: 608px) { /* the map as a list, hard to easy */
+  .cphead, .cbody { padding-left: 20px; padding-right: 20px; } .crowtop { gap: 16px; } .crowtop > div { gap: 12px 16px; } .cfig { gap: 8px; } .cfig .sbring { width: 32px; height: 32px; }
+  .cmap { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; height: auto; } .cmap::before, .cmap::after, .cax, .ctk > .far { display: none; }
+  .cmap .cfoe { position: static; display: flex; align-items: center; gap: 8px; width: auto; height: 40px; padding-right: 8px; transform: none; }
+  .cmap .cfoe img { width: 36px; } .cmap .cfoe span { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-size: 13px; } .cmap .cfoe b { display: block; font-size: 13px; font-weight: 600; }
+  .chard { display: inline; font-size: 13px; font-weight: 400; color: var(--muted); }
+}
 .notes { display: grid; gap: 8px; }
 .note { font-size: 14px; white-space: pre-line; }
 .note b { color: var(--gold); }

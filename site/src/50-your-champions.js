@@ -42,123 +42,170 @@
       return img;
     }));
   }
-  // your games on a champion against each lane opponent's champion
-  function matchups(c) {
-    const st = new Map();
-    for (const g of myGames()) {
-      const m = g.ps[g.me], o = m.c === c && m.l ? g.ps.find((p) => p.t !== m.t && p.l === m.l) : null;
-      if (o) { const s = st.get(o.c) || { c: o.c, n: 0, w: 0 }; s.n++; s.w += m.w; st.set(o.c, s); }
-    }
-    return [...st.values()].sort((a, b) => b.n - a.n);
-  }
-  function itemRow(label, ids) {
-    if (!ids.length) return null;
-    const row = document.createElement('div'), b = document.createElement('b'), list = document.createElement('div');
-    row.className = 'itemrow';
-    b.textContent = label;
-    list.className = 'buys';
-    list.append(...ids.map((id) => { const s = document.createElement('span'), img = new Image(), n = document.createElement('span'); s.className = 'buy wide'; img.src = itemPic(id); img.alt = ''; n.textContent = itemName(id); s.append(img, n); return s; }));
-    row.append(b, list);
-    return row;
-  }
+  // the champion you met in your lane in a game (myGames), when you played c in it, else 0
+  const foeIn = (g, c) => { const m = g.ps[g.me], o = m.c === c && m.l ? g.ps.find((p) => p.t !== m.t && p.l === m.l) : null; return o ? o.c : 0; };
   let champRole = '', champElo = null; // the role picked for a champion page's high elo part ('': its most played), and its games (null: for your rank)
+  let champFoe = 0; // the opponent picked on its map (0: the one you met most, else the most played)
   function openChamp(c, role = '', e = null) { // role: the one to open its high elo part in (else the one picked before, for the same champion); e: its games
     if (!champOf(c)) return;
-    if (role || +$('champDlg').dataset.c !== c) { champRole = role; champElo = e; }
+    if (role || +$('champDlg').dataset.c !== c) { champRole = role; champElo = e; champFoe = 0; }
     itemsSoon();
     runesSoon();
-    $('champDlgPic').src = champImg(c);
+    $('champDlgArt').hidden = false;
+    $('champDlgArt').src = splashOf(c, 0);
     $('champDlgTitle').textContent = champName(c);
     $('champDlg').dataset.c = c;
     renderChampPage(c);
     if (!$('champDlg').open) $('champDlg').showModal();
     if (!ddItems || !runeNames) setTimeout(() => { if ($('champDlg').open && +$('champDlg').dataset.c === c) renderChampPage(c); }, 1500); // names and pictures once Data Dragon answers
   }
+  $('champDlgArt').addEventListener('error', () => { $('champDlgArt').hidden = true; });
   $('champDlgClose').addEventListener('click', () => $('champDlg').close());
+  const cpic = (c, cls = '') => Object.assign(new Image(), { src: champImg(c), alt: champName(c), title: champName(c), className: cls });
+  // what someone takes, as pictures: runes (perks), spells, a build (buildFrom, or its start and core) and a skill order
+  function kitEl(rn, sp, b, sk) {
+    const it = (id) => Object.assign(new Image(), { src: itemPic(id), alt: itemName(id), title: itemName(id), className: 'cit' }), row = (...kids) => (kids.length ? [elm('div', '', ...kids)] : []);
+    const buys = b ? [...(b.boots ? [b.boots] : []), ...b.core] : [], start = (b && b.start) || [];
+    return elm('div', 'ckit', ...(rn ? row(...ruIc(rn[2], 40), ...rn.slice(3, 6).flatMap((id) => ruIc(id, 24)), ...ruIc(rn[1], 24), ...rn.slice(6, 8).flatMap((id) => ruIc(id, 24))) : []),
+      ...row(...(sp || []).map((id) => Object.assign(new Image(), { src: spellPic(id), alt: SPELLS[id] || '', title: SPELLS[id] || '', className: 'cit' }))),
+      ...row(...start.map(it), ...(start.length && buys.length ? ['then'] : []), ...buys.map(it)), ...(b && b.more && b.more.length ? row('or', ...b.more.map(it)) : []),
+      ...(sk ? [Object.assign(elm('div', '', ...skillPath(sk).map((k) => elm('kbd', '', k))), { title: `Start ${sk.first}, then max ${sk.max}` })] : []));
+  }
+  // the first 10 levels of a skill order (skillsFrom): its first three, R at 6, then what it maxes first, as far as the level allows
+  function skillPath(sk) {
+    const out = sk.first.split(', '), max = sk.max.split(', then ');
+    while (out.length < 10) { const l = out.length + 1; out.push(l === 6 ? 'R' : max.find((k) => out.filter((x) => x === k).length < Math.ceil(l / 2)) || max[0]); }
+    return out;
+  }
+  // A champion's page (What's new 276): how it does in a role, each lane opponent on a map (won left to right, gold at 10
+  // up and down) beside the one picked, how early it is, and what high elo and you take
   function renderChampPage(c) {
-    const g = (myHist || []).filter((x) => x.champ === c), w = g.filter((x) => x.win).length, m = myMastery.find((x) => x.championId === c), ch = champOf(c);
-    const sec = (title, ...kids) => { const s = document.createElement('section'), h = document.createElement('h3'); h.className = 'ph'; h.textContent = title; s.append(h, ...kids.filter(Boolean)); return s; };
-    const p = (t) => Object.assign(document.createElement('p'), { textContent: t });
-    const ul = (lines) => { const l = document.createElement('ul'); l.append(...lines.map((t) => Object.assign(document.createElement('li'), { textContent: t }))); return l; };
-    const out = [p(g.length ? `${g.length} game${g.length === 1 ? '' : 's'} in your last ${myHist.length}: ${w}W ${g.length - w}L (${Math.round((100 * w) / g.length)}%), KDA ${kda(...['k', 'd', 'a'].map((k) => g.reduce((t, x) => t + x[k], 0)))}.${m ? ` Mastery ${m.championLevel}, ${m.championPoints.toLocaleString('en-US')} points.` : ''}`
-      : `No games on ${champName(c)} in your last ${(myHist || []).length}.${m ? ` Mastery ${m.championLevel}, ${m.championPoints.toLocaleString('en-US')} points.` : ''}`)];
-    const roles = Object.keys(POS).map((r) => [r, g.filter((x) => x.lane === r)]).filter(([, l]) => l.length);
-    if (roles.length) out.push(sec('By role', ul(roles.map(([r, l]) => `${POS[r]}: ${l.length} games, ${l.filter((x) => x.win).length} won`))));
-    const redraw = () => { if ($('champDlg').open && +$('champDlg').dataset.c === c) renderChampPage(c); };
-    const top = champElo === null ? topMineNow(c, champRole, redraw) : topNow(c, champRole, redraw, champElo), hi = top && top.elo ? topNow(c, champRole, redraw) : top;
-    if (top) out.push(topSec(c, top, sec, p));
-    if (hi) out.push(...topMore(c, hi, sec, p));
+    const on = document.activeElement, back = on && on.closest('#champDlg') ? on.dataset.f : ''; // where the keyboard was, kept
+    const redraw = () => { if (!$('champDlg').open || +$('champDlg').dataset.c !== c) return; if (document.activeElement && document.activeElement.matches('#champDlg textarea')) setTimeout(redraw, 2000); else renderChampPage(c); }; // not while you write
+    const sec = (title, ...kids) => elm('section', '', elm('h3', '', title), ...kids.filter(Boolean)), p = (t) => elm('p', 'hint', t);
+    const top = champElo === null ? topMineNow(c, champRole, redraw) : topNow(c, champRole, redraw, champElo), e = champElo ?? (top ? top.elo : eloNow()), hi = top && top.elo ? topNow(c, champRole, redraw) : top;
+    const role = champRole || (top && top.role) || '', S = numS(e), t = role && tiers(e), out = [];
+    champHead(c, role, e, t);
+    out.push(champMap(c, role, e, t, top, redraw));
+    const ok = topOk(top), low = [earlyLine(c, role, S, t, sec),
+      top && sec('What they take', ok ? kitEl(top.runes && top.runes.perks, top.spells, ddItems && buildFrom(top.buys), skillsFrom(top.skills)) : p(`Not enough ${eloOf(e)} games with ${champName(c)} ${POS[role] ? POS[role].toLowerCase() : ''} yet.`))].filter(Boolean);
+    if (low.length) out.push(elm('div', low.length > 1 ? 'ctwo' : '', ...low));
+    // yours: your last games on it, your runes, build and skill order
+    const g = (myHist || []).filter((x) => x.champ === c), m = myMastery.find((x) => x.championId === c), rs = myRunesOf(c, ''), b = buildOf(c, ''), sk = skillsFrom(myGames().filter((x) => x.ps[x.me].c === c && x.tl && x.tl.skills.length >= 9).map((x) => x.tl.skills));
+    const roles = Object.keys(POS).map((r) => [r, g.filter((x) => x.lane === r).length]).filter(([, n]) => n);
+    const facts = [g.length ? `KDA ${kda(...['k', 'd', 'a'].map((k) => g.reduce((n, x) => n + x[k], 0)))}` : myHist && myHist.length ? `No games on ${champName(c)} in your last ${myHist.length}` : 'No games yet', roles.length > 1 && roles.map(([r, n]) => `${POS[r]} ${n}`).join(', '), m && `mastery ${m.championLevel}, ${m.championPoints.toLocaleString('en-US')} points`].filter(Boolean).join(' · ');
     const al = alikeNow(c, redraw);
-    if (al && al.list.length) out.push(sec('Champions to try', p(`If you like ${champName(c)}, try these: the champions high elo ${champName(c)} players also play most.`), tryTiles(c, al)));
-    const rs = myRunesOf(c, '');
-    if (rs) out.push(sec('Your runes', p(`${rs.perks.slice(2).map((id) => runeName(id) || `rune ${id}`).join(', ')}${runeName(rs.perks[0]) ? ` (${runeName(rs.perks[0])} with ${runeName(rs.perks[1])})` : ''}: in ${rs.n} of your ${rs.of} games with runes on it.`)));
-    const b = buildOf(c, '');
-    if (b) out.push(sec(`Your build (from ${b.n} games)`, itemRow('Start', b.start), itemRow(b.timed ? 'First items, in order' : 'Usual items', b.core), itemRow('Boots', b.boots ? [b.boots] : []), itemRow('Also', b.more)));
-    const sk = skillText(c);
-    if (sk) out.push(sec('Skill order', p(sk)));
-    const mu = matchups(c);
-    if (mu.length) out.push(sec('Against your lane opponents', ul(mu.slice(0, 8).map((s) => `${champName(s.c)}: ${s.w}W ${s.n - s.w}L`))));
-    const ns = Object.entries(notes).filter(([k]) => k.startsWith(c + '|'));
-    out.push(sec('Your matchup notes', ...(ns.length ? ns.map(([k, v]) => {
-      const row = document.createElement('p'), bb = document.createElement('b'), del = document.createElement('button');
-      row.className = 'note';
-      bb.textContent = `Against ${champName(+k.split('|')[1])}: `;
-      del.type = 'button';
-      del.className = 'btn small';
-      del.textContent = 'Delete';
-      del.addEventListener('click', () => { delete notes[k]; saveNotes(); renderChampPage(c); });
-      row.append(bb, v, ' ', del);
-      return row;
-    }) : [p('None yet. Write them in champ select, under Write a matchup note.')])));
-    const pd = patchDiff && ch && patchDiff.lines[ch.id];
-    if (pd) out.push(sec(`Patch ${patchName(patchDiff.v)}`, pd.length ? ul(pd) : p('No changes to its base stats, cooldowns, costs or ranges.')));
+    const two = [sec('Yours', elm('p', 'csum', ...(g.length ? [elm('b', '', `${g.filter((x) => x.win).length} of ${g.length} won`)] : []), facts), (rs || b || sk) && kitEl(rs && rs.perks, null, b, sk)),
+      al && al.list.length && sec('Champions to try', tryTiles(c, al))].filter(Boolean);
+    out.push(elm('div', two.length > 1 ? 'ctwo even' : '', ...two));
+    const more = hi ? topMore(c, hi, sec) : [];
+    if (more.length) out.push(elm('div', more.length > 1 ? 'ctwo even' : '', ...more));
+    const ch = champOf(c), pd = patchDiff && ch && patchDiff.lines[ch.id];
+    if (pd) out.push(sec(`Patch ${patchName(patchDiff.v)}`, pd.length ? elm('ul', '', ...pd.map((x) => elm('li', '', x))) : p('No changes to its base stats, cooldowns, costs or ranges.')));
     $('champDlgBody').replaceChildren(...out);
+    const f = back && $('champDlg').querySelector(`[data-f="${back}"]`);
+    if (f) f.focus({ preventScroll: true });
   }
-  // a champion page's high elo part: its record, the most popular runes, spells, build and skill order, and the lane
-  // matchups it wins and loses most (5 games or more), in a role you can change, from Emerald and Diamond's games
-  // instead when you pick them (or they're for your rank)
-  function topSec(c, top, sec, p) {
-    const roles = Object.entries(top.roles).filter(([r, v]) => POS[r] && Array.isArray(v) && v[0] > 0).sort((a, b) => b[1][0] - a[1][0]);
-    const field = (label, options, value, set) => {
-      const sel = document.createElement('select'), l = Object.assign(document.createElement('label'), { className: 'field' });
-      sel.append(...options.map(([v, t]) => new Option(t, v)));
-      sel.value = value;
-      sel.addEventListener('change', () => { set(sel.value); renderChampPage(c); });
-      l.append(label, sel);
-      return l;
-    };
-    const pick = Object.assign(document.createElement('div'), { className: 'toolbar' });
-    if (edOn()) pick.append(field('Games from ', [['', 'Master and up'], ['ed', 'Emerald and Diamond']], top.elo, (v) => { champElo = v; }));
-    if (roles.length > 1) pick.append(field('Role ', roles.map(([r, [n]]) => [r, `${POS[r]} (${n} game${n === 1 ? '' : 's'})`]), top.role, (v) => { champRole = v; }));
-    const role = POS[top.role] ? ` ${POS[top.role].toLowerCase()}` : '', head = [`In ${eloIn(top.elo)}`, pick.children.length && pick];
-    if (!topOk(top)) return sec(...head, p(`Not enough ${eloOf(top.elo)} games with ${champName(c)}${role} yet.`));
-    const b = ddItems ? buildFrom(top.buys) : null, sk = skillsFrom(top.skills), rn = top.runes, vs = top.vs.filter((v) => v.n >= 5), wr = (v) => v.w / v.n;
-    const best = vs.filter((v) => wr(v) >= 0.5).sort((x, y) => wr(y) - wr(x)).slice(0, 4), worst = vs.filter((v) => wr(v) < 0.5).sort((x, y) => wr(x) - wr(y)).slice(0, 4);
-    return sec(...head,
-      p(`${champName(c)}${role} won ${pct(top.w / top.n)} of ${top.n} ${eloOf(top.elo)} games${top.patch ? ` on patch ${patchName(top.patch)}` : ''}.`),
-      rn && p(`Runes: ${rn.perks.slice(2, 8).map((id) => runeName(id) || `rune ${id}`).join(', ')}${runeName(rn.perks[0]) ? ` (${runeName(rn.perks[0])} with ${runeName(rn.perks[1])})` : ''}: ${pct(rn.w / rn.n)} won in ${rn.n} games.`),
-      top.spells && p(`Spells: ${top.spells.map((x) => SPELLS[x] || 'a spell').join(' and ')}.`),
-      b && itemRow('Start', b.start), b && itemRow('First items, in order', b.core), b && itemRow('Boots', b.boots ? [b.boots] : []), b && itemRow('Also', b.more),
-      sk && p(`Skill order: start ${sk.first}, then max ${sk.max}.`),
-      best.length && p(`Best against: ${best.map(vsText).join('; ')}.`), worst.length && p(`Worst against: ${worst.map(vsText).join('; ')}.`));
+  // over its splash: its roles (a twentieth of its games or more), whose games, and how often it's won, picked and banned
+  function champHead(c, role, e, t) {
+    const rs = t ? Object.keys(POS).map((r) => [r, ((t.by[r] && t.by[r].get(c)) || [0])[0]]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]) : [], all = rs.reduce((n, [, k]) => n + k, 0), tabs = elm('div', 'tabs'), left = elm('div', '', tabs), figs = elm('div');
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-label', 'Role');
+    for (const [r, n] of rs) if (r === role || n >= all / 20) {
+      const b = mkBtn('tab', [POS[r]], () => { champRole = r; champFoe = 0; renderChampPage(c); });
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(r === role));
+      b.dataset.f = r;
+      b.title = `${n.toLocaleString('en-US')} games`;
+      tabs.append(b);
+    }
+    if (edOn()) {
+      const s = elm('select', '', new Option('Master and up', ''), new Option('Emerald and Diamond', 'ed'));
+      s.value = e;
+      s.dataset.f = 'elo';
+      s.setAttribute('aria-label', 'Games from');
+      s.addEventListener('change', () => { champElo = s.value; renderChampPage(c); });
+      left.append(s);
+    }
+    const [n] = (t && t.by[role] && t.by[role].get(c)) || [0], num = (x) => x.toLocaleString('en-US'), of = t ? `${num(t.n)} ${eloOf(e)} games${t.patches.length ? `, patch ${t.patches.map(patchName).join(' and ')}` : ''}` : '';
+    const fig = (v, word, title) => { const x = elm('div', 'cfig', ringEl(100 * v), elm('b', '', elm('strong', '', `${(100 * v).toFixed(1)}%`), word)); x.title = title; figs.append(x); };
+    if (n) {
+      fig(strong(c, role, t), 'won', `From ${num(n)} ${eloOf(e)} games${t.was[role] ? ', starting from last patch’s win rate' : ''}`);
+      fig(n / Math.max(1, t.n), 'picked', `In ${num(n)} of ${of}`);
+      if (t.bn >= 100) fig((t.ban.get(c) || 0) / t.bn, 'banned', `In ${num(t.ban.get(c) || 0)} of ${num(t.bn)} games`);
+    }
+    $('champDlgTop').replaceChildren(left, figs);
   }
-  // and its one-tricks: the high elo players with the most games on it (3 or more), each with their own most common
-  // runes, spells, first items and skill order; and pro players' latest solo queue games on it, named by Leaguepedia
-  function topMore(c, top, sec, p) {
-    const it = (id) => (ddItems && ddItems[id]) || {}, line = (...parts) => parts.filter(Boolean).join('. ') + '.';
-    const kit = (rn, s) => [rn && `${runeName(rn[2]) || 'Their keystone'}${runeName(rn[0]) ? ` (${runeName(rn[0])} with ${runeName(rn[1])})` : ''}`, s && s.map((x) => SPELLS[x] || 'a spell').join(' and ')].filter(Boolean).join(', ');
-    const row = (text, ids) => itemRow(text, ids) || p(text);
-    const out = [];
-    if (top.ones.length) out.push(sec('One-tricks', p(`The players with the most of these games on ${champName(c)}, and what they take.`), ...top.ones.map((o, i) => {
-      const b = ddItems && o.buys.length ? buildFrom(o.buys) : null, sk = skillsFrom(o.skills);
-      return row(line(`Player ${i + 1}: ${plural(o.n, 'game')}, ${pct(o.w / o.n)} won`, kit(o.rn, o.s), sk && `Start ${sk.first}, then max ${sk.max}`), b ? [...b.core, ...(b.boots ? [b.boots] : [])] : []);
-    })));
+  // its lane opponents with 30 games or more, the 24 most played, hard to easy: won is their games pulled toward what the
+  // two win rates give (K_LANE). Others you met or wrote a note on are under the map
+  function champMap(c, role, e, t, top, redraw) {
+    const W = 600, H = 372, mine = t ? strong(c, role, t) : 0, games = myGames().filter((g) => foeIn(g, c)), met = new Map();
+    const L = (t && top ? top.vs : []).filter((v) => v.n >= 30 && champOf(v.c)).slice(0, 24).map((v) => ({ ...v, won: adj(v.w, v.n, K_LANE, clamp(mine - strong(v.c, role, t) + 0.5)) })).sort((a, b) => a.won - b.won);
+    for (const g of games) met.set(foeIn(g, c), (met.get(foeIn(g, c)) || 0) + 1);
+    const your = [...met].sort((a, b) => b[1] - a[1]).map(([o]) => o), other = [...new Set([...Object.keys(notes).filter((k) => k.startsWith(`${c}|`)).map((k) => +k.split('|')[1]), ...your])].filter((o) => champOf(o) && !L.some((v) => v.c === o));
+    const has = (o) => L.some((v) => v.c === o) || other.includes(o), big = Math.max(...L.map((v) => v.n));
+    if (!has(champFoe)) champFoe = your.find((o) => L.some((v) => v.c === o)) || (L.length ? L.find((v) => v.n === big).c : other[0]) || 0;
+    const pts = L.map((v) => ({ v, s: v.n > big * 0.6 ? 42 : v.n > big * 0.3 ? 36 : 30, x: W / 2 + (clamp((v.won - 0.5) / 0.068 + 0.5) - 0.5) * (W - 160), y: H / 2 - (clamp(v.gold / 800 + 0.5) - 0.5) * (H - 88) }));
+    // pushed apart until none overlap, clear of the words at the edges
+    for (let k = 0; k < 200; k++) for (const a of pts) for (const b of pts) if (a !== b) {
+      const dx = b.x - a.x || 0.1, dy = b.y - a.y || 0.1, need = (a.s + b.s) / 2 + 5, ox = need - Math.abs(dx), oy = need - Math.abs(dy);
+      if (ox > 0 && oy > 0) { const [q, d, o] = ox < oy ? ['x', dx, ox] : ['y', dy, oy]; a[q] -= Math.sign(d) * o / 4; b[q] += Math.sign(d) * o / 4; }
+      for (const o of [a, b]) { o.x = Math.max(80, Math.min(W - 80, o.x)); o.y = Math.max(40, Math.min(H - 40, o.y)); }
+    }
+    const row = elm('div', 'ctwo'), side = () => champVs(c, champFoe, role, L.find((v) => v.c === champFoe), top, games, redraw);
+    const btn = (o, kids) => { const b = mkBtn('cfoe', kids, () => { champFoe = o; for (const x of row.querySelectorAll('.cfoe')) x.setAttribute('aria-pressed', String(x === b)); row.lastChild.replaceWith(side()); row.lastChild.scrollIntoView({ block: 'nearest' }); }, o === champFoe); b.dataset.f = `foe${o}`; return b; };
+    const map = elm('div', 'cmap', ...[['t', 'Ahead at 10 minutes'], ['b', 'Behind at 10 minutes'], ['l', 'Wins less'], ['r', 'Wins more']].map(([k, x]) => elm('span', `cax ${k}`, x)), ...pts.map(({ v, s, x, y }) => {
+      const b = btn(v.c, [cpic(v.c), elm('span', '', champName(v.c)), elm('b', '', `${(100 * v.won).toFixed(1)}%`)]);
+      b.style.cssText = `--x: ${(100 * x / W).toFixed(2)}%; --y: ${y.toFixed(1)}px; --s: ${s}px`;
+      b.dataset.k = wonK(v.won);
+      return b;
+    }));
+    row.append(elm('section', '', elm('h3', '', 'Matchups', ...(L.length ? [elm('span', 'chard', ', hard to easy')] : [])), L.length ? map : hintP(`No opponent has 30 ${eloOf(e)} games here yet.`),
+      ...(other.length ? [elm('div', 'cother', L.length ? 'Yours too' : 'Yours', ...other.map((o) => btn(o, [cpic(o)])))] : [])), champFoe ? side() : elm('div'));
+    return row;
+  }
+  const wonK = (w) => (w >= 0.512 ? 'great' : w >= 0.4995 ? 'good' : 'risky');
+  // the opponent picked: won and gold (v, when it's on the map), the runes taken against it, your games and your note
+  function champVs(c, o, role, v, top, games, redraw) {
+    const line = (t, x, d, max, k, title) => { const i = elm('i'), bar = elm('div', 'cbar mid', i); i.style.width = `${Math.min(1, Math.abs(d) / max) * 50}%`; i.style[d >= 0 ? 'left' : 'right'] = '50%'; bar.dataset.k = k; const l = elm('div', '', elm('span', 'cline', t, elm('b', '', x)), bar); l.title = title; return l; };
+    const out = [elm('div', 'cpair', cpic(c), 'against', cpic(o), elm('b', '', champName(o)))], n = v && v.n.toLocaleString('en-US');
+    if (v) out.push(line('Won', `${(100 * v.won).toFixed(1)}%`, v.won - 0.5, 0.04, wonK(v.won), `Won ${v.w.toLocaleString('en-US')} of ${n} games. Few games count less: the rest comes from both champions’ win rates`),
+      line('Gold at 10 minutes', goldTxt(tens(v.gold)), v.gold, 400, v.gold >= 0 ? 'great' : 'risky', `On average over ${n} games`));
+    const pg = POS[role] ? vsPages(top, runeCountNow(c, redraw), role, o) : { pages: [] };
+    if (pg.pages.length) out.push(elm('div', '', `Runes they take against ${champName(o)}`, ...pg.pages.map((x) => { const i = elm('i'); i.style.width = `${100 * x.k / pg.n}%`; const r = elm('div', 'crune', ...ruIc(x.p[2], 36), ...ruIc(x.p[1], 22), elm('div', 'cbar', i), elm('b', '', pct(x.k / pg.n)), ...(x.more ? [elm('span', 'rutag', 'Wins more')] : [])); r.title = `${ruName(x.p)}: ${x.k.toLocaleString('en-US')} of ${pg.n.toLocaleString('en-US')} games`; return r; })));
+    const mine = games.filter((g) => foeIn(g, c) === o).sort((a, b) => a.at - b.at);
+    if (mine.length) { const w = elm('div', 'cwl', ...mine.slice(-30).map((g) => elm('i', g.ps[g.me].w ? 'w' : ''))), n = mine.filter((g) => g.ps[g.me].w).length; w.setAttribute('role', 'img'); w.setAttribute('aria-label', `${n} won, ${mine.length - n} lost`); w.title = `${n} won, ${mine.length - n} lost, oldest first`; out.push(elm('div', '', 'Your games', w)); }
+    const note = Object.assign(elm('textarea'), { value: notes[noteKey(c, o)] || '', maxLength: 500, rows: 2, placeholder: 'Write one' }), l = elm('label', '', 'Your note', note);
+    note.addEventListener('input', () => { const x = note.value.trim(); if (x) notes[noteKey(c, o)] = x; else delete notes[noteKey(c, o)]; saveNotes(); });
+    note.addEventListener('change', () => renderGame()); // champ select and the Game page show it too
+    out.push(elm('div', '', l));
+    return elm('div', 'cvs', ...out);
+  }
+  // the role's champions with 300 games or more from early to late (earlyOf), this one bigger; far: no room for it on a phone
+  function earlyLine(c, role, S, t, sec) {
+    const of = [...((t && t.by[role]) || [])].filter(([o, [n]]) => n >= 300 && champOf(o)).sort((a, b) => (b[0] === c) - (a[0] === c) || b[1][0] - a[1][0]).map(([o]) => [o, earlyOf(S, role, o)]);
+    if (of.length < 4 || of[0][0] !== c) return null;
+    const v = of.map(([, x]) => x), hi = Math.max(...v), span = hi - Math.min(...v) || 1, line = elm('div', 'ctk');
+    const room = (w) => { const put = []; return (x, me) => put.every(([y, big]) => Math.abs(y - x) / 100 * w >= (big ? 48 : 36)) && !!put.push([x, me]); }, wide = room(624), far = room(290);
+    for (const [o, x] of of) {
+      const at = 4 + (hi - x) / span * 92, near = far(at, o === c);
+      if (!wide(at, o === c)) continue;
+      const i = cpic(o, o === c ? 'me' : near ? '' : 'far');
+      i.style.left = `${at.toFixed(1)}%`;
+      line.append(i);
+    }
+    return sec('Early or late', line, elm('div', 'cends', elm('span', '', 'Early'), elm('span', '', 'Late')));
+  }
+  // its one-tricks: the high elo players with the most games on it (3 or more), each with their own most common runes,
+  // spells, first items and skill order; and pro players' latest solo queue games on it, named by Leaguepedia
+  function topMore(c, top, sec) {
+    const it = (id) => (ddItems && ddItems[id]) || {}, out = [];
+    if (top.ones.length) out.push(sec('One-tricks', elm('div', 'clist', ...top.ones.map((o) => elm('div', '', elm('p', 'csum', elm('b', '', plural(o.n, 'game')), `${pct(o.w / o.n)} won`), kitEl(o.rn, o.s, ddItems && o.buys.length ? { ...buildFrom(o.buys), start: [], more: [] } : null, skillsFrom(o.skills)))))));
     if (top.pros.length) {
-      const credit = document.createElement('p');
-      credit.className = 'hint';
+      const credit = elm('p', 'hint');
       credit.innerHTML = 'Pro players and their teams from <a href="https://lol.fandom.com/wiki/League_of_Legends_Esports_Wiki" target="_blank" rel="noopener">Leaguepedia</a>, under <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA</a>.';
-      out.push(sec('Pro players', p(`Their latest solo queue games on ${champName(c)}, with their items in the order they bought them.`), ...top.pros.map((x) =>
-        row(line(`${x.name}${x.team ? ` (${x.team})` : ''}, ${dayText(x.at)}: ${x.w ? 'won' : 'lost'}${x.o ? ` against ${champName(x.o)}` : ''}`, kit(x.rn, x.s)), [...new Set(x.b.filter(([, id]) => it(id).done || it(id).boots).map(([, id]) => id))])), credit));
+      out.push(sec('Pro players', elm('div', 'clist', ...top.pros.map((x) => elm('div', '', elm('p', 'csum', elm('b', '', x.name), [x.team, dayText(x.at), `${x.w ? 'won' : 'lost'}${x.o ? ' against' : ''}`].filter(Boolean).join(' · '), ...(x.o ? [cpic(x.o)] : [])),
+        kitEl(x.rn, x.s, { core: [...new Set(x.b.filter(([, id]) => it(id).done || it(id).boots).map(([, id]) => id))] })))), credit));
     }
     return out;
   }

@@ -3,7 +3,8 @@
 // each device's version, name and Riot IDs with when it first and last opened, and only the owner's key gets /who, with
 // no line for a page on the same computer (our tests) or like the ones they made before. And
 // Friends: /friends says which Riot IDs have Premade (any case, not your own device) and gives a device the invites to
-// its Riot IDs, and /inbox is a socket that hears 'inv' the moment one of them is invited; /invite needs a device that said hello, and a new invite from the same device replaces the last; lob, a lobby's hash, comes back as it was sent.
+// its Riot IDs, and /inbox is a socket that hears 'inv' the moment one of them is invited, { on } (who has Premade open)
+// when anyone opens or closes it, and 'rooms' when the open rooms change; /invite needs a device that said hello, and a new invite from the same device replaces the last; lob, a lobby's hash, comes back as it was sent.
 // Aion 2: /aion/boss, /aion/ticks and /aion/fights take a kill, a tick or a fight only for a Riot ID the device said
 // hello with, and the 30-minute cron starts the tracker's update on GitHub with GH_TOKEN (here a stand-in GitHub on GH_PORT),
 // and tells Premade's health.yml when the site goes down and when it's back, once each.
@@ -108,7 +109,7 @@ function join(id, token, ip) { // resolves with the server's first message type:
   assert.equal(await new Promise((ok) => new WebSocket(`ws://127.0.0.1:${PORT}/inbox?id=${C}`).once('unexpected-response', (q, r) => ok(r.statusCode)).once('open', () => ok('open'))), 404, 'no inbox before a hello');
   const inbox = new WebSocket(`ws://127.0.0.1:${PORT}/inbox?id=${A}`), heard = [];
   await new Promise((ok, bad) => { inbox.once('open', ok); inbox.once('error', bad); });
-  inbox.on('message', (m) => heard.push(String(m)));
+  inbox.on('message', (m) => { if (String(m)[0] !== '{') heard.push(String(m)); }); // { on } has its own check below
   inbox.send('ping');
   assert.deepEqual(await (await post('/invite', { id: B, to: 'KEV#na1', room: 'abcd', key: '' })).json(), { ok: true });
   for (let i = 0; heard.length < 2 && i < 40; i++) await sleep(50);
@@ -125,6 +126,38 @@ function join(id, token, ip) { // resolves with the server's first message type:
   assert.deepEqual(inv.map(({ at, ...v }) => v), [{ n: 'Rayan the very long voic', riot: 'Rayan#EUW', room: 'efgh', key: 'pass', lob: 'c'.repeat(64) }]);
   assert.deepEqual((await fr({ id: B, riot: [] })).inv, []);
   assert.deepEqual((await fr({ id: '', riot: [] })).inv, [], 'no device, no invites');
+  // who has Premade open, live: every inbox hears it when one opens or closes, by a hash of the Riot IDs; and 'rooms' when
+  // the open rooms change, not when one is only kept. A closed Premade's rooms leave the list
+  const on = (l) => 'on ' + l.sort().join(' '); // in any order
+  const inboxOf = async (id) => { const ws = new WebSocket(`ws://127.0.0.1:${PORT}/inbox?id=${id}`), got = []; ws.on('message', (m) => got.push(String(m)[0] === '{' ? on(JSON.parse(m).on) : String(m))); await new Promise((ok, bad) => { ws.once('open', ok); ws.once('error', bad); }); return { ws, got }; };
+  const hash = (n) => require('crypto').createHash('sha256').update(n.toLowerCase()).digest('hex').slice(0, 8);
+  const hears = async (x, m) => { for (let i = 0; x.got.at(-1) !== m && i < 60; i++) await sleep(50); assert.equal(x.got.at(-1), m); x.got.length = 0; };
+  const onlyKev = on([hash('Kev#NA1')]), both = on(['Kev#NA1', 'Rayan#EUW', 'Smurf#1234'].map(hash));
+  const ka = await inboxOf(A);
+  await hears(ka, onlyKev);
+  const ra = await inboxOf(B);
+  await Promise.all([hears(ka, both), hears(ra, both)]);
+  const list = (b) => post('/rooms', { room: 'wxyz', owner: B, count: 1, ...b });
+  await list({});
+  await hears(ka, 'rooms');
+  await list({});
+  await sleep(300);
+  assert.deepEqual(ka.got, [], 'the same room again: nothing new');
+  await list({ count: 2 });
+  await hears(ka, 'rooms');
+  ka.ws.send('who');
+  await hears(ka, both);
+  const ra2 = await inboxOf(B); // a page opens its new inbox before the old one is closed: still here, rooms kept
+  ra.ws.close();
+  await sleep(300);
+  assert.deepEqual(ka.got, [both, both]);
+  ka.got.length = 0;
+  ra2.ws.terminate(); // killed
+  await hears(ka, 'rooms');
+  assert.deepEqual(await (await fetch(BASE + '/rooms')).json(), []);
+  ka.ws.send('who');
+  await hears(ka, onlyKev);
+  ka.ws.close();
   // Aion 2 characters: only for a Riot ID the device said hello with, ten each, a new claim takes the character over
   const aion = async (b) => (await post('/aion', b)).json(), chars = async () => (await (await fetch(BASE + '/aion')).json()).chars;
   assert.deepEqual(await chars(), []);

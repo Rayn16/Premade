@@ -19,7 +19,6 @@ const KEY = process.env.RIOT_KEY, BASE = process.env.RIOT_BASE || 'https://{host
 const SERVERS = { kr: 'asia', euw1: 'europe', na1: 'americas' };
 const WINDOW = +process.env.WINDOW || 120000; // Riot counts calls over 2 minutes (shorter in the test)
 const MOST = { asia: 90, americas: 90, europe: 40, kr: 60, euw1: 40, na1: 60 }; // calls in 2 minutes; Riot's limit is 100 on each, and Premade's lookups (up to 60) are mostly on Europe's
-const SHARE = +process.env.SHARE || 1; // how much of MOST to use: 0.5 while our server counts with the same key too
 const ROLES = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'];
 const KEEP = 400, DRAFTS = 100000, PATCHES = 4, MIN = 10; // games kept in full for a champion in a role; patches the matchups go back; the fewest games of one worth writing
 const LONG = [1500, 1800, 2100]; // game lengths: under 25 minutes, to 30, to 35, longer
@@ -33,7 +32,7 @@ const made = {}, stats = { calls: 0, busy: 0 };
 async function api(host, url, again = true) {
   const t = (made[host] ||= []);
   while (t.length && Date.now() - t[0] > WINDOW) t.shift();
-  if (t.length >= MOST[host] * SHARE) { await sleep(WINDOW + 50 - (Date.now() - t[0])); return api(host, url, again); }
+  if (t.length >= MOST[host]) { await sleep(WINDOW + 50 - (Date.now() - t[0])); return api(host, url, again); }
   t.push(Date.now());
   stats.calls++;
   const r = await fetch(BASE.replace('{host}', host) + url, { headers: { 'X-Riot-Token': KEY }, signal: AbortSignal.timeout(20000) }).catch(() => null);

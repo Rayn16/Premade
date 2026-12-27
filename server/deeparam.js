@@ -10,11 +10,13 @@ const text = (s) => JSON.parse(`"${s}"`); // a script string's escaped text, as 
 export function deepAram(html) {
   const patch = /<meta name="description" content="[^"]*?patch (\d+\.\d+)/i.exec(html)?.[1] || '';
   const rows = [];
-  for (const m of html.matchAll(/\\"id\\":(\d+),\\"name\\":\\"((?:[^\\"\\\\]|\\\\.)*)\\",\\"tags\\":\[[^\]]*\],\\"rarity\\":\\"(silver|gold|prismatic)\\",\\"pickRate\\":([0-9.]+)(.*?)\\"deepScore\\":([0-9]+),\\"href\\":\\"\/augments\/([^\\"]+)\\"/g)) {
+  for (const m of html.matchAll(/\\"id\\":(\d+),\\"name\\":\\"((?:[^\\"\\\\]|\\\\.)*)\\",\\"tags\\":\[[^\]]*\],\\"rarity\\":\\"(silver|gold|prismatic)\\",\\"pickRate\\":([0-9.]+)([^{}]*?)\\"deepScore\\":(?:([0-9]+)|\\"\$undefined\\"),[^{}]*?\\"href\\":(?:\\"\/augments\/([^\\"]+)\\"|\\"\$undefined\\")/g)) {
     let name;
     try { name = text(m[2]); } catch { continue; }
-    const score = +m[6], lift = /\\"lift\\":(-?[0-9.]+(?:e-?[0-9]+)?)/.exec(m[5]);
-    rows.push({ id: +m[1], name, rarity: m[3], pickRate: +m[4], deepScore: score, tier: score >= 70 ? 'S' : score >= 59 ? 'A' : score >= 44 ? 'B' : score >= 32 ? 'C' : 'D', href: m[7], ...(lift && { boost: Math.round(+lift[1] * 1000) / 10 }) });
+    // since Dec 2026 a champion's augments have no DeepScore, only DeepARAM's own grade (S to D): then deepScore is left out
+    const score = m[6] && +m[6], grade = /\\"grade\\":\\"([SABCD])\\"/.exec(m[5])?.[1], lift = /\\"lift\\":(-?[0-9.]+(?:e-?[0-9]+)?)/.exec(m[5]);
+    const tier = grade || (score >= 70 ? 'S' : score >= 59 ? 'A' : score >= 44 ? 'B' : score >= 32 ? 'C' : 'D');
+    rows.push({ id: +m[1], name, rarity: m[3], pickRate: +m[4], ...(m[6] && { deepScore: score }), tier, href: m[7] || '', ...(lift && { boost: Math.round(+lift[1] * 1000) / 10 }) });
   }
   // the page's other parts are React elements in rows of their own: each part's row is found by a word in it (in the
   // escaped text, so nothing is decoded first), then decoded with the rows it points at by "$L<id>"
@@ -65,15 +67,16 @@ export function deepAram(html) {
   // augments between its "Best augments" and "Best skill order"
   const builds = [], num = (s) => (s ? +s.replace('−', '-') : null), seen = new Set(), all = [];
   for (const k of rowsWith('cp-best-wide')) if (!seen.has(k)) all.push(...flat(k, seen));
-  const heads = all.map((x, i) => (x.t === 'Best core build' ? i : -1)).filter((i) => i >= 0);
+  const heads = all.map((x, i) => (x.t === 'Best core build' || x.t === 'Full build' ? i : -1)).filter((i) => i >= 0); // "Full build" since 26.23's page of Dec
   heads.forEach((h, j) => {
-    const l = all.slice(h, heads[j + 1]), core = l.filter((x) => x.item && has(x, 'cp-buy-order')).map((x) => x.item);
+    const l = all.slice(h, heads[j + 1]), core = l.filter((x) => x.item && has(x, 'cp-buy-order') && !has(x, 'cp-full-pick')).map((x) => x.item);
     if (core.length < 3 || builds.some((b) => b.items.join() === core.join())) return;
     const m0 = l.findIndex((x) => has(x, 'cp-mini')), m1 = l.findIndex((x, i) => i > m0 && !has(x, 'cp-mini')), mini = m0 < 0 ? '' : words(l.slice(m0, m1 < 0 ? undefined : m1));
     const a = l.findIndex((x) => x.t === 'Best augments'), b = l.findIndex((x, i) => i > a && x.t === 'Best skill order');
-    builds.push({ items: core, then: [...new Set(l.filter((x) => x.item && has(x, 'cp-rest') && !has(x, 'cp-rush')).map((x) => x.item))].filter((id) => !core.includes(id)),
+    const p = all.findLastIndex((x, i) => i < h && x.t === 'Best augments'), up = p >= 0 ? all.slice(p, h) : []; // Dec's page: its best augments come just before its build
+    builds.push({ items: core, then: [...new Set(l.filter((x) => x.item && (has(x, 'cp-rest') || has(x, 'cp-full-pick')) && !has(x, 'cp-rush')).map((x) => x.item))].filter((id) => !core.includes(id)),
       win: num(/([0-9.]+)%[^%]*?Win rate/.exec(mini)?.[1]), pick: num(/([0-9.]+)%\s*Pick rate/.exec(mini)?.[1]), boost: num(/([+−-]?[0-9.]+)\s*pts\s*Win rate boost/.exec(mini)?.[1]),
-      augs: a < 0 ? [] : [...new Set(l.slice(a, b < 0 ? undefined : b).filter((x) => x.aug).map((x) => x.aug))] });
+      augs: [...new Set((all[h].t === 'Full build' ? up : a < 0 ? [] : l.slice(a, b < 0 ? undefined : b)).filter((x) => x.aug).map((x) => x.aug))] });
   });
   const items = builds.length ? [...builds[0].items, ...builds[0].then] : []; // the page of 13 Nov reads the first build only
   // Mayhem changes: its table's rows, each [ability, what, Summoner's Rift, Mayhem]

@@ -262,17 +262,25 @@
     fetch(`${serverUrl}/hello`, { method: 'POST', body }).then(inboxOpen, () => {}); // a plain text body, so no preflight
   }
   // our server's inbox (/inbox): a socket that hears 'inv' the moment someone invites one of the Riot IDs your hello gave,
-  // so Friends asks /friends on its next second instead of its next 60 s round. Opened again after each hello, and a
-  // minute after it drops; with no inbox the rounds still bring invites.
+  // so Friends asks /friends on its next second instead of its next round; { on } when anyone opens or closes Premade
+  // (frHear), asked for with 'who' every 5 minutes too; and 'rooms' when the open rooms change. While { on } comes
+  // (frLive) the rounds ask our server far less. Opened again after each hello, the old one closed once the new one is
+  // open, and a minute after it drops; with no inbox, or an older server, the rounds still bring everything.
   let inbox = null;
   function inboxOpen() {
-    const old = inbox;
+    const old = inbox, bye = () => { if (old) old.close(); };
     inbox = null;
-    if (old) old.close();
-    if (!opts.hello) return;
-    const ws = inbox = new WebSocket(`${serverUrl.replace(/^http/, 'ws')}/inbox?id=${myDevice}`), ping = setInterval(() => ws.readyState === 1 && ws.send('ping'), 50000);
-    ws.onmessage = (e) => { if (e.data === 'inv') frAt = -Infinity; };
-    ws.onclose = () => { clearInterval(ping); if (inbox === ws) { inbox = null; setTimeout(() => { if (!inbox) inboxOpen(); }, 60000); } };
+    if (!opts.hello) return void bye();
+    let n = 0;
+    const ws = inbox = new WebSocket(`${serverUrl.replace(/^http/, 'ws')}/inbox?id=${myDevice}`), ping = setInterval(() => { if (ws.readyState === 1) { ws.send('ping'); if (++n % 6 === 0) ws.send('who'); } }, 50000);
+    ws.onopen = () => { bye(); roomListedAt = 0; updateRoomListing(); }; // a dropped inbox took your open room off the list
+    ws.onmessage = (e) => {
+      if (inbox !== ws) return;
+      if (e.data === 'inv') frAt = -Infinity;
+      else if (e.data === 'rooms') { roomsAt = -Infinity; refreshOpenRooms(); }
+      else if (e.data[0] === '{') frHear(e.data);
+    };
+    ws.onclose = () => { bye(); clearInterval(ping); if (inbox === ws) { inbox = null; setTimeout(() => { if (!inbox) inboxOpen(); }, 60000); } };
   }
   checkIn();
   setInterval(checkIn, 3600000); // a new day's hello, with the day before's counts, for a copy left open overnight

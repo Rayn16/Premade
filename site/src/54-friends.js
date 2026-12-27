@@ -22,9 +22,11 @@
   // ---- Friends (Your group's first tab): your League friends (desktop app, from League's client) and friends added by
   // Riot ID (lpc-friends), with who has Premade and who has it open now, from our server (server/worker.js /friends:
   // the Riot IDs each device's hello gave). Invite leaves an invite to your room for that Riot ID's Premade (/invite,
-  // kept 10 minutes); each page asks /friends every 60 s, which also brings its invites (our server's inbox says when to ask sooner). With Who has Premade off
+  // kept 10 minutes); each page asks /friends every 60 s, which also brings its invites, or every 30 minutes while our
+  // server's inbox tells it who has Premade open and when an invite comes. With Who has Premade off
   // (opts.hello) the page sends no device id, so it gets no invites and friends don't see it.
   let frMine = load('lpc-friends', []), frLol = load('lpc-lolfriends', []), frHas = {}, frInv = [], frAt = -Infinity, frLolAt = -Infinity, frBusy = false;
+  let frOn = new Set(), frOnAt = -Infinity, frIds = ''; // who has Premade open, by a hash of their Riot IDs (the inbox's { on }), and when that last came; the friends /friends was last asked about
   if (!Array.isArray(frMine)) frMine = [];
   if (!Array.isArray(frLol)) frLol = []; // your League friends as League last listed them, so they show with League closed
   const frSeen = new Set(), RIOT_ID = /^[^#]{1,32}#[^#]{1,8}$/; // invites shown
@@ -34,6 +36,20 @@
     return { riot: riotOf(x), st: !on ? '' : gs ? gs + (c ? ` as ${c}` : '') : x.availability === 'away' ? 'Away in League' : 'In League', u: String(x.puuid || ''), ic: x.icon | 0, dot: !on ? '' : gs ? 'busy' : x.availability === 'away' ? 'away' : 'on' };
   }
   const mineIds = () => new Set([...Object.values(accounts).map((a) => acctOf(a && a.n)), acctOf(myCode)]);
+  // the inbox's { on }: a friend's dot goes on or off now. Kept as our server names them, by the first 8 hex digits of a
+  // SHA-256 of the Riot ID (frHash), so nobody's Riot ID goes to everyone
+  const frLive = () => !!inbox && performance.now() - frOnAt < 600000, frHash = new Map();
+  async function frHear(text) {
+    let on;
+    try { on = JSON.parse(text).on; } catch {}
+    if (!Array.isArray(on)) return;
+    for (const k of [...frMine, ...frLol.map((x) => x.riot)].map(acctOf)) if (!frHash.has(k)) frHash.set(k, [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(k))).slice(0, 4)].map((b) => b.toString(16).padStart(2, '0')).join(''));
+    const was = frOn;
+    frOn = new Set(on);
+    frOnAt = performance.now();
+    for (const [k, h] of frHash) if (frOn.has(h) || was.has(h)) frHas[k] = Date.now() / 1000; // open now, or until now
+    renderGroup();
+  }
   async function friendsLoop() {
     if (frBusy) return;
     frBusy = true;
@@ -45,9 +61,10 @@
         const kept = JSON.stringify(frLol.map((x) => ({ riot: x.riot, st: '', u: x.u, ic: x.ic })));
         if (Array.isArray(f) && kept !== store.get('lpc-lolfriends')) { store.set('lpc-lolfriends', kept); if (!profView.hidden) renderProfile(); } // its Friend filter lists them
       }
-      if (performance.now() - frAt < 60000) return;
+      const ids = [...new Set([...frMine, ...frLol.map((x) => x.riot)])], k = ids.join();
+      if (performance.now() - frAt < (frLive() && k === frIds ? 1800000 : 60000)) return;
       frAt = performance.now();
-      const ids = [...new Set([...frMine, ...frLol.map((x) => x.riot)])];
+      frIds = k;
       const r = await fetch(`${serverUrl}/friends`, { method: 'POST', body: JSON.stringify({ id: opts.hello ? myDevice : '', riot: ids }) }).then((x) => x.json()).catch(() => null);
       if (!r || typeof r.has !== 'object' || !Array.isArray(r.inv)) return;
       frHas = r.has;
@@ -108,7 +125,7 @@
     const now = Date.now() / 1000, mine = mineIds(), byId = new Map();
     for (const x of frLol) byId.set(acctOf(x.riot), { riot: x.riot, st: x.st, lol: true, u: x.u || '', ic: x.ic | 0, dot: x.dot || '' });
     for (const n of frMine) if (!byId.has(acctOf(n))) byId.set(acctOf(n), { riot: n, st: '', lol: false, u: '', ic: 0, dot: '' });
-    return [...byId.values()].filter((x) => !mine.has(acctOf(x.riot))).map((x) => { const t = frHas[acctOf(x.riot)] || 0, has = t ? (now - t < 90 ? 2 : 1) : 0; return { ...x, has, ago: t ? now - t : 0, mine: frMine.some((n) => acctOf(n) === acctOf(x.riot)), dot: x.dot || (has === 2 ? 'on' : '') }; })
+    return [...byId.values()].filter((x) => !mine.has(acctOf(x.riot))).map((x) => { const t = frHas[acctOf(x.riot)] || 0, has = (frLive() ? frOn.has(frHash.get(acctOf(x.riot))) : now - t < 90) ? 2 : t ? 1 : 0; return { ...x, has, ago: t ? now - t : 0, mine: frMine.some((n) => acctOf(n) === acctOf(x.riot)), dot: x.dot || (has === 2 ? 'on' : '') }; })
       .sort((a, b) => b.has - a.has || !!b.st - !!a.st || a.riot.localeCompare(b.riot));
   }
   // ---- Friends you play with (What's new 214): Profile's right column, only friends you had on your team this season,

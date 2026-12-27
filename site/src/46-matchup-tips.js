@@ -62,6 +62,8 @@
     const l = (((S && S.len) || {})[c] || {})[r] || [], a = l[0] + l[2] | 0, b = l[4] + l[6] | 0;
     return a < 20 || b < 20 ? 0 : ((l[5] + l[7]) / b - (l[1] + l[3]) / a) * 0.0005 / (0.0005 + 0.25 / a + 0.25 / b);
   }
+  // one champion, for the line on its page: over 0 early, under 0 late
+  const earlyOf = (S, r, c) => (((S.gold || {})[r] || {})[c] | 0) / 1000 - 9 * lateOf(S, r, c);
   // a draft: us and them are { role: champion }, all five in. 0.7 or more: we win early and they win after 30 minutes,
   // -0.7 or less the other way, else nothing worth saying (2 of 3 drafts)
   const early = (S, us, them) => Object.keys(us).reduce((s, r) => s + leadOf(S, r, us[r], them[r]) / 1000 - 9 * (lateOf(S, r, us[r]) - lateOf(S, r, them[r])), 0);

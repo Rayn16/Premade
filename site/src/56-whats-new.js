@@ -1,6 +1,16 @@
   // ---- what's new in each update: once after it comes out (for those who had the app before), and from Settings or
   // the version in the status bar any time
   const NEWS = [
+    [276, 'December 27: Every matchup on a champion’s page', [
+      'Open a champion from Stats or the tier list: all its lane opponents are on one map. Further right it wins more, further up it’s ahead at 10 minutes. In a small window it’s a list from hard to easy.',
+      'Click one for its win rate and gold, the runes people take against it, your own games against it, and your note, which you write right there.',
+      'Under it, a line from early to late with the champions of that role, and what high elo and you take, now in pictures.',
+      'The list of your matchup notes and “Against your lane opponents” are gone from the page: both are on the map now.',
+    ]],
+    [275, 'December 27: Friends and open rooms change the moment they do', [
+      'A friend’s green dot now comes on when they open Premade and goes off when they close it, instead of up to a minute and a half later. The Open voice rooms list changes by itself the moment a room opens, fills or closes.',
+      'Both work once our new server file is up; until then it’s as before. The server then has far less to do, so it should no longer run out of its free day in the evening and take voice rooms with it.',
+    ]],
     [274, 'December 27: Matchups in gold, and no more waiting for our server', [
       'League’s numbers are now counted on GitHub, from Emerald up to Challenger, and Premade reads them from there. The pick helper, tier list, runes, builds and champion pages keep working when our server is down, and no longer use up its free day.',
       'Matchups is now for winning lane. Each champion’s number is its gold lead at 10 minutes over their laner, like +220, or over the 10 picked most there while theirs isn’t picked. For an ADC or a support it counts both of you, so the Bot lane first switch is gone.',
