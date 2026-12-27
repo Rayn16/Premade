@@ -670,6 +670,7 @@ const leagueData = (over = {}) => ({
         if (u.startsWith('/champ?')) return r.fulfill({ json: { patch: '16.20', games: [] }, headers: cors }); // no high elo games, for the reports' High elo column
         if (u.startsWith('/places?')) return r.fulfill({ json: {}, headers: cors }); // no ladder counts yet, so no ladder place
         const p = u.replace(/^\/api/, '');
+        if (/[?&]bg=1$/.test(p)) return r.fulfill({ status: 404, json: {}, headers: cors }); // the whole history's background calls (What's new 261), which come by the clock
         riotCalls.push(p);
         if (p.includes('/Busy/') || riotAt.filter((t) => Date.now() - t < 1000).length >= 15) return r.fulfill({ status: 429, body: 'Too many lookups for now', headers: cors });
         riotAt.push(Date.now());

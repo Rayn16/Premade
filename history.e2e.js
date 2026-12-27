@@ -126,7 +126,11 @@ const month = (t) => new Date(t).toLocaleDateString('en-GB', { month: 'short', y
     await ctx.exposeFunction('fakeLcu', fakeLcu);
     let pc = await ctx.newPage();
     pc.on('pageerror', (e) => errors.push(e.message));
-    const league = (phase) => { R.phase = phase; return pc.evaluate((phase) => lpcClient.emit('league', { inGame: false, phase }), phase); };
+    const league = async (phase) => {
+      if (phase === 'None') R.phase = phase;
+      await pc.evaluate((phase) => lpcClient.emit('league', { inGame: false, phase }), phase);
+      if (phase !== 'None') { await pc.waitForTimeout(200); R.phase = phase; } // a call already on its way as the phase began lands first
+    };
     await pc.goto(URL_);
     await wait(pc, () => window.lpc, null, 'the page');
     await pc.evaluate(() => lpc.gstPace(150));
