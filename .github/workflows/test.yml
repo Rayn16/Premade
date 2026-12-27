@@ -40,7 +40,7 @@ jobs:
           FILES: ${{ matrix.files }}
         run: |
           if [ -z "$FILES" ]; then
-            for f in $(node -p "require('./package.json').scripts.test.match(/[\w.\/]+\.js/g).join(' ')"); do
+            for f in $(node -p "require('./package.json').scripts.test.replace(/node |&&/g, '')"); do
               grep -qwF "$f" .github/workflows/test.yml || FILES+=" $f"
             done
           fi

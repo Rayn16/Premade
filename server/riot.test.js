@@ -154,7 +154,7 @@ const counted = async (n) => { // the summary once n games are counted and nothi
   const crawl = calls.filter((c) => c.host === 'kr' || c.host === 'asia');
   for (const id of Object.keys(GAMES).filter((x) => x.startsWith('KR_1'))) assert.equal(crawl.filter((c) => c.p === `/lol/match/v5/matches/${id}`).length, 1, `${id} asked for once`);
   assert.deepEqual(crawl.filter((c) => c.p.endsWith('/timeline')).map((c) => c.p.split('/')[5]).sort(), ['KR_1001', 'KR_1002', 'KR_1003', 'KR_1006'], 'timelines only for games that count');
-  for (const c of crawl.filter((x) => x.p.endsWith('/ids') && !x.q.includes('endTime'))) assert.match(c.q, /^\?queue=420&type=ranked&count=20&startTime=\d+$/);
+  for (const c of crawl.filter((x) => x.p.endsWith('/ids'))) assert.match(c.q, /^\?queue=420&type=ranked&count=20&startTime=\d+$/);
   assert(calls.every((c) => c.key === (c.host === 'leaguepedia' ? undefined : KEY)), 'our key on every call to Riot, and never to Leaguepedia');
 
   // Emerald and Diamond: Europe West's Emerald I player's game, counted apart (each division's first players asked for)

@@ -226,6 +226,7 @@ const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: path.j
     assert.deepStrictEqual(await filter({ mfChamp: '103', mfRes: 'w' }), of(9), 'Ahri wins');
     // Friend (What's new 221): the Friends you play with, most games first: Duo from League (10 games), Trio added by hand (4)
     assert.strictEqual(await pc.$eval('#mfWithBox', (e) => e.firstChild.textContent.trim()), 'Friend');
+    await wait(pc, () => document.querySelectorAll('#mfWith option').length === 3, null, 'Duo and Trio to pick'); // League's friends come a moment later
     assert.deepStrictEqual(await pc.$$eval('#mfWith option', (l) => l.map((o) => o.textContent)), ['Anyone', 'Duo#EUW', 'Trio#EUW']);
     assert.deepStrictEqual(await filter({ mfWith: 'duo' }), of(10), 'with Duo');
     await shot(pc, 'filters');

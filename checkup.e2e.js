@@ -51,6 +51,7 @@ function fakeClient() {
     // the third run and at the end
     const cdp = await ctx.newCDPSession(page), until = Date.now() + (+process.env.MINS || 0) * 60e3;
     const measure = async () => { await cdp.send('HeapProfiler.collectGarbage'); const d = await cdp.send('Memory.getDOMCounters'), h = await cdp.send('Runtime.getHeapUsage'); return { nodes: d.nodes, listeners: d.jsEventListeners, heapMB: +(h.usedSize / 1e6).toFixed(1) }; };
+    const own = await page.evaluate(() => pcs.made); // PeerJS makes one as it loads, when its address answers
     let warm = null, runs = 0;
     for (let run = 0; run < 5 || Date.now() < until; run++, runs++) {
       if (run === 3) warm = await measure();
@@ -76,7 +77,7 @@ function fakeClient() {
     assert(/^OK {2}Push to talk: T read by the app/m.test(report), 'push to talk read');
     assert(/^OK {2}Overlay window: shows on top$/m.test(report) && /^FIX Games drive: /m.test(report), 'the app’s lines');
     assert.strictEqual(await page.evaluate(() => pcs.open), 0, 'every test connection closed');
-    assert.strictEqual(await page.evaluate(() => pcs.made), runs * 2, 'two test connections per run (the encoder test; the relay test makes none without relays)');
+    assert.strictEqual(await page.evaluate(() => pcs.made) - own, runs * 2, 'two test connections per run (the encoder test; the relay test makes none without relays)');
     assert.strictEqual(await page.evaluate(() => mics), 0, 'the mic opened for the check-up is closed again');
     assert.deepStrictEqual(errors, [], 'no page errors');
     assert(await page.isEnabled('#checkBtn'), 'button back on');
