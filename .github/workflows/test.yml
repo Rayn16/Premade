@@ -79,4 +79,5 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund wrangler@4
       - run: npx playwright install --with-deps chromium
+      - run: node site/join.js # the page, for dial.test.js
       - run: WRANGLER="$RUNNER_TEMP/wrangler/node_modules/.bin/wrangler" NODE_PATH="$PWD/node_modules" .github/run-tests.sh server/*.test.js

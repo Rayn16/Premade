@@ -4,6 +4,7 @@
 // (What's new 234) the filter runs only while a friend hears the share: Ben in Ana's room watches it with its sound,
 // hides it, and 10 s later Ana's app stops the filter and its audio context sleeps; shown again, both start again.
 //   NODE_PATH=/path/to/node_modules node sharefilter.e2e.js        (peer@1.0.2, peerjs@1.5.4, playwright)
+require('./site/join');
 const fs = require('fs'), path = require('path'), http = require('http'), assert = require('assert');
 const { PeerServer } = require('peer');
 const { chromium } = require('playwright');

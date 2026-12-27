@@ -3,6 +3,7 @@
 // to Premade friends in the game, its turning off too), the faces to click when it can't tell who, and the Flash check after the game (keys 1-5, its guess
 // after the answer, the last screen) with a re-tune kept only when it scores better on his marks.
 // Needs playwright; run with NODE_PATH listing its node_modules:   NODE_PATH=/path/to/node_modules node flash.e2e.js
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');

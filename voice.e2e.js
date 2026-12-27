@@ -16,6 +16,7 @@
 // the ready check with the app's window mode, room awards from the scoreboard, app updates and
 // Discord status. And who has Premade: the hello Ana's page sends our server, and its list for whoever runs Premade,
 // on who.html and in Settings.
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');

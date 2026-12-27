@@ -30,6 +30,7 @@
 // best time, the recap picture, a champion's page, nemeses and allies, the collection, patch changes, player lookup,
 // rank watch, talk and win); and a friend's rank, your record together and Watch on their card in the room. Room games:
 // the balanced teams with ranks, and role roulette's role set in League's lobby.
+require('./site/join');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

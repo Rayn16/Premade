@@ -12,6 +12,7 @@
 // pipe), the performance meter, app links, the window kept where you left it, test recordings with names hidden, the
 // test version of the page (Settings > App) and the move of the page's saved data to its new address (1.16).
 // Prints ok.
+require('../site/join');
 const http = require('http'), https = require('https'), net = require('net'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('assert');
 const { execFileSync } = require('child_process');
 const SITE = path.join(__dirname, '..', 'site');

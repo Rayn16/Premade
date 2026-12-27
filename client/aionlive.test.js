@@ -1,5 +1,6 @@
 // node client/aionlive.test.js: Aion 2 live fight's frame reading on made-up frames (no game or Npcap needed):
 // framing, joining a stream partway, an LZ4 bundle, damage, HP, names, the party, and the fight's numbers.
+require('../site/join');
 const assert = require('assert');
 const { frames, sync, lz4, unbundle, decode, Stream, Fight } = require('./aionlive');
 

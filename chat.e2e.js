@@ -4,6 +4,7 @@
 // starts with its cooldown; the timer goes to the game channel with who pinged it, a friend's comes back with its
 // letter, the overlay's hover says who and when, and every line read is saved in Flash marks after the game.
 // Needs playwright; run with NODE_PATH listing its node_modules:   NODE_PATH=/path/to/node_modules node chat.e2e.js
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');

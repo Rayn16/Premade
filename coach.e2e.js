@@ -11,6 +11,7 @@
 // look at their jungler.
 // Needs playwright; run with NODE_PATH listing its node_modules:
 //   NODE_PATH=$(npm root -g) node coach.e2e.js        (SHOTS=folder saves screenshots)
+require('./site/join');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
