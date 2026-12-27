@@ -121,15 +121,11 @@ async function drag(p, toX, { up = true } = {}) { // from the edge's middle to t
     await page.click('#leagueNav');
     await page.click('.nav[data-view="stats"]');
     assert.strictEqual(await top('stats'), fTop, 'Stats starts where Settings does');
-    // 7. Reduced: a short fade; off: nothing
+    // 7. Reduced: a short fade; off: nothing. Set, clicked and read in one go: every 2 s the page puts its own setting back
     await page.click('#leagueNav');
-    await page.evaluate(() => { document.documentElement.dataset.motion = 'reduced'; });
-    await page.click('#leagueNav');
-    const red = await page.evaluate(() => { const a = document.getElementById('leagueList').getAnimations()[0]; return a && { ms: a.effect.getTiming().duration, x: getComputedStyle(document.documentElement).getPropertyValue('--m').trim() }; });
+    const red = await page.evaluate(() => { document.documentElement.dataset.motion = 'reduced'; document.getElementById('leagueNav').click(); const a = document.getElementById('leagueList').getAnimations()[0]; return a && { ms: a.effect.getTiming().duration, x: getComputedStyle(document.documentElement).getPropertyValue('--m').trim() }; });
     assert.deepStrictEqual(red, { ms: 150, x: '0' }, 'Reduced: a 150 ms fade, no movement');
-    await page.evaluate(() => { document.documentElement.dataset.motion = 'off'; });
-    await page.click('#leagueNav');
-    assert.strictEqual(await page.evaluate(() => document.getElementById('premadeList').getAnimations().length), 0, 'off: instant');
+    assert.strictEqual(await page.evaluate(() => { document.documentElement.dataset.motion = 'off'; document.getElementById('leagueNav').click(); return document.getElementById('premadeList').getAnimations().length; }), 0, 'off: instant');
     await page.evaluate(() => { document.documentElement.dataset.motion = 'on'; });
 
     // startup on Profile: League's list, no slide
