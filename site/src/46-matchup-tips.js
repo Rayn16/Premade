@@ -1,31 +1,97 @@
-  // ---- high elo: what Challenger and Grandmaster players do on a champion in a role, from the ranked games our server
-  // counts (server/worker.js /riot/champ keeps up to 500 for each, without the players): the most popular rune page,
-  // spells, build and skill order, and the record against each lane opponent. This patch's games once there are 30.
-  // Champ select puts the runes, spells and build on for you; champion pages show it all. Asked again after 10 minutes,
-  // but the browser's cache answers for the rest of the half day (k; our server ignores it): each ask our server answers
-  // reads about 500 rows of its free 5 million a day.
-  const tops = new Map(); // `${champ}/${role}/${elo}` -> { at, p (a promise of d), d (worked out, once the server answered) }
-  function topGet(c, role = '', e = '') { // e: 'ed' for Emerald and Diamond's games
-    const k = `${c}/${role}/${e}`, old = tops.get(k);
-    if (!riotOn || !(c > 0)) return Promise.resolve(old ? old.d : null);
-    if (old && performance.now() - old.at < 600000) return old.p;
-    const t = { at: performance.now(), d: old ? old.d : null }; // the old answer until the new one comes
-    t.p = fetch(`${serverUrl}/riot/champ?c=${c}&r=${role}${e ? '&t=' + e : ''}&k=${Math.floor(Date.now() / 432e5)}`, { cache: 'force-cache' }).then((r) => (r.ok ? r.json() : null)).then(topFrom).catch(() => null).then((d) => (topsVer++, (t.d = d || t.d)));
-    for (const [x, o] of tops) if (t.at - o.at > 1800000) tops.delete(x); // up to 500 games each: drop the ones nothing asked for in half an hour (one in use is asked again every 10 minutes)
-    tops.set(k, t);
-    return t.p;
+  // ---- League's numbers (What's new 274): counted from Riot's ranked games on GitHub (data/count.js), as plain files
+  // beside this page, so no league question goes to our server. hi.json (Master and up) and ed.json (Emerald and
+  // Diamond): riotSum and riotSum.ed. Asked for once an hour at most (a minute after a failure) by what shows them.
+  const NUM = location.pathname.startsWith('/Premade/') ? '/Premade/numbers/' : 'numbers/'; // /Premade/test/ has no copy of its own
+  let numNext = 0, numTried = false, numP = null;
+  const numGet = (f) => { // null when there's no such file; GitHub down: the last copy the browser has
+    const ask = (cache) => fetch(NUM + f, { cache }).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(`HTTP ${r.status}`))));
+    return ask('no-cache').catch(() => ask('force-cache'));
+  };
+  function numCheck() { // a promise, done once the numbers are in
+    if (performance.now() < numNext) return numP;
+    numNext = Infinity;
+    return (numP = Promise.all(['hi.json', 'ed.json'].map((f) => numGet(f).catch((e) => void clog(`${f} failed: ${e.message}`)))).then(([hi, ed]) => {
+      const was = riotSum;
+      if (hi && hi.c && !(was && was.done === hi.done)) riotSum = { ...hi, ed: ed || (was && was.ed) || null };
+      numNext = performance.now() + (hi ? 3600e3 : 60e3);
+      $('eloBox').hidden = !edOn(); // Settings > Pregame: which games
+      if (riotSum !== was || !numTried) { numTried = true; renderGame(); } // the pick helper says when it can't load them
+    }));
+  }
+  const numKey = () => `${riotSum && riotSum.done}${eloNow()}`; // changes with new numbers and with your rank's
+  // one of the smaller files, asked for once for each count (again a minute after a failure): what's known now, then redraw
+  const numFiles = new Map(); // file -> { v (the count), at, used, d, p (a promise of d), bad }
+  function numFile(f, redraw, read = (j) => j) {
+    numCheck();
+    const v = riotSum && riotSum.done, old = numFiles.get(f), now = performance.now();
+    if (old) old.used = now;
+    if (!riotSum || (old && old.v === v && !(old.bad && now - old.at > 60e3))) return old ? old.d : null;
+    const t = { v, at: now, used: now, d: old ? old.d : null }; // the old answer until the new one comes
+    t.p = numGet(f).then((j) => { t.d = read(j); }, () => { t.bad = true; }).then(() => { if (t.d) redraw(); return t.d; });
+    for (const [x, o] of numFiles) if (/\/\w+-/.test(x) && now - o.used > 1800e3) numFiles.delete(x); // up to 500 games each
+    numFiles.set(f, t);
+    return t.d;
+  }
+  // The lanes in those files, S being riotSum or riotSum.ed. Tried on 35,487 real games (December 2026): the gold lead at
+  // 10 minutes needs about 15 games to say something, a win rate against one champion about 1,000.
+  const quadAt = (l, o) => { if (l) for (let i = 0; i < l.length; i += 4) if (l[i] === o) return i; return -1; };
+  // c against o in a lane: [games, c's wins, c's gold lead at 10 minutes]; kept once, from the lower champion's side
+  function laneVs(S, r, c, o) {
+    const t = ((S && S.lane) || {})[r] || {}, lo = c < o, l = t[lo ? c : o], i = quadAt(l, lo ? o : c);
+    return i < 0 ? null : lo ? [l[i + 1], l[i + 2], l[i + 3]] : [l[i + 1], l[i + 1] - l[i + 2], -l[i + 3]];
+  }
+  // the gold lead c should have over o at 10 minutes: the matchup's, else (under 10 games) what each one's own lead gives
+  function leadOf(S, r, c, o) {
+    const x = laneVs(S, r, c, o), own = ((S && S.gold) || {})[r] || {};
+    return x ? x[2] : (own[c] | 0) - (own[o] | 0);
+  }
+  // the pick helper's number for c in a role: that lead, and in the bottom lane also what c adds to its partner's and o to
+  // theirs, so an ADC's and a support's numbers add up to the lead of the whole bottom lane
+  function edgeOf(S, r, c, o) {
+    const by = ((S && S.help) || {})[r] || {};
+    return leadOf(S, r, c, o) + (by[c] | 0) - (by[o] | 0);
+  }
+  // before their laner is known: over the lane's 10 most played champions still free, each as often as it's picked there.
+  // most: [[champion, games], ...], most played first
+  function goldBlind(S, r, c, most) {
+    const l = most.filter(([o]) => o !== c).slice(0, 10), n = l.reduce((a, [, g]) => a + g, 0);
+    return n ? l.reduce((a, [o, g]) => a + g * edgeOf(S, r, c, o), 0) / n : 0;
+  }
+  // how much more a champion wins long games (30 minutes or more) than short ones, few games pulled toward 0
+  function lateOf(S, r, c) {
+    const l = (((S && S.len) || {})[c] || {})[r] || [], a = l[0] + l[2] | 0, b = l[4] + l[6] | 0;
+    return a < 20 || b < 20 ? 0 : ((l[5] + l[7]) / b - (l[1] + l[3]) / a) * 0.0005 / (0.0005 + 0.25 / a + 0.25 / b);
+  }
+  // a draft: us and them are { role: champion }, all five in. 0.7 or more: we win early and they win after 30 minutes,
+  // -0.7 or less the other way, else nothing worth saying (2 of 3 drafts)
+  const early = (S, us, them) => Object.keys(us).reduce((s, r) => s + leadOf(S, r, us[r], them[r]) / 1000 - 9 * (lateOf(S, r, us[r]) - lateOf(S, r, them[r])), 0);
+  const LEAD = 150; // gold at 10 that makes a lane good or hard
+  const numS = (e = eloNow()) => (e ? riotSum && riotSum.ed : riotSum); // the numbers you go by
+  const tens = (g) => (Math.sign(g) * Math.round(Math.abs(g) / 10)) / 10 || 0; // gold in hundreds, to the nearest 10: the scores' size, so they share their colours
+  const goldTxt = (h) => { const v = Math.round(Math.abs(h) * 10) * 10; return `${!v ? '' : h > 0 ? '+' : '−'}${v}`; }; // hundreds as gold: +220
+  // what players do on a champion in a role: its last 500 games (without the players): the most popular rune page,
+  // spells, build and skill order. This patch's games once there are 30. Champ select puts the runes, spells and build on
+  // for you; champion pages show it all.
+  function topFile(c, role, e) { // [its file, how to read it], null while there's none to ask for
+    const S = numS(e), rs = (S && (S.c[c] || (S.old && S.old.c && S.old.c[c]))) || {}, r = role || Object.keys(rs).sort((a, b) => rs[b][0] - rs[a][0])[0];
+    return S && c > 0 && POS[r] ? [`${e || 'hi'}/${c}-${r}.json`, (j) => topFrom({ t: e, patch: S.p, role: r, roles: rs, games: (j && j.games) || [] }, S, c)] : null;
+  }
+  async function topGet(c, role = '', e = '') { // e: 'ed' for Emerald and Diamond's games
+    await numCheck();
+    const f = topFile(c, role, e);
+    if (!f) return null;
+    numFile(f[0], () => {}, f[1]);
+    return numFiles.get(f[0]).p;
   }
   function topNow(c, role, redraw, e = '') { // what's known now, asking for it when it isn't (then redraw)
-    riotCheck();
-    const t = tops.get(`${c}/${role || ''}/${e}`);
-    if (riotOn && (!t || performance.now() - t.at >= 600000)) topGet(c, role || '', e).then((d) => { if (d) redraw(); });
-    return t ? t.d : null;
+    numCheck();
+    const f = topFile(c, role, e);
+    return f && numFile(f[0], redraw, f[1]);
   }
-  // Builds at your rank: our server also counts Emerald and Diamond games (riotSum.ed, and /riot/champ with t=ed), for
-  // players below Master (their Solo/Duo rank in League's client, or as Profile last had it), unless Settings > Pregame
-  // picks the games (opts.elo). Champ select and champion pages go by them while they have enough games, else by high elo.
+  // Numbers at your rank: Emerald and Diamond's games (riotSum.ed) for players below Master (their Solo/Duo rank in League's client, or as Profile last had it), unless Settings > Pregame
+  // picks the games (opts.elo). The pick helper goes by them, and builds and champion pages while they have enough games, else by high elo.
   const eloIn = (e, big) => (e ? 'Emerald and Diamond' : big ? 'High elo' : 'high elo');
-  const eloOf = (e) => (e ? 'Emerald and Diamond' : 'Challenger and Grandmaster');
+  const eloOf = (e) => (e ? 'Emerald and Diamond' : 'Master and up');
   const edOn = () => !!(riotSum && riotSum.ed && riotSum.ed.total > 0);
   function eloNow() {
     if (!edOn() || opts.elo === 'hi') return '';
@@ -34,15 +100,14 @@
   }
   async function topMine(c, role) { const e = eloNow(), t = e ? await topGet(c, role, e) : null; return topOk(t) ? t : topGet(c, role); }
   function topMineNow(c, role, redraw) { const e = eloNow(), t = e ? topNow(c, role, redraw, e) : null; return topOk(t) ? t : topNow(c, role, redraw); }
-  function topFrom(j) {
-    if (!j || !Array.isArray(j.games)) return null;
+  function topFrom(j, S, c) { // j: a champion's kept games in a role; its record there and against each opponent from S, every game counted
     const ok = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isInteger), all = j.games.filter((g) => g && typeof g === 'object' && (g.w === 0 || g.w === 1));
     const now = all.filter((g) => g.p === j.patch), games = now.length >= 30 ? now : all;
     const most = (list) => { const m = new Map(); for (const [k, w] of list) { const v = m.get(k) || [0, 0]; v[0]++; v[1] += w; m.set(k, v); } return [...m].sort((a, b) => b[1][0] - a[1][0])[0]; }; // [key, [games, wins]]
     const rn = most(games.filter((g) => ok(g.rn, 11)).map((g) => [g.rn.join(','), g.w])), sp = most(games.filter((g) => ok(g.s, 2)).map((g) => [g.s.slice().sort((a, b) => a - b).join(','), g.w]));
-    const vs = new Map();
-    for (const g of games) if (Number.isInteger(g.o)) { const v = vs.get(g.o) || { c: g.o, n: 0, w: 0, gold: [] }; v.n++; v.w += g.w; if (Number.isFinite(g.g)) v.gold.push(g.g); vs.set(g.o, v); }
-    for (const [o, x] of Object.entries((j.y && j.y.vs) || {})) if (+o > 0 && Array.isArray(x)) { const v = vs.get(+o) || { c: +o, n: 0, w: 0, gold: [] }; v.n += x[0] | 0; v.w += x[1] | 0; vs.set(+o, v); } // and the last year's games (y), without gold at 10
+    const rec = (x) => ((((x && x.c) || {})[c] || {})[j.role] || [0, 0]), one = rec(S), was = rec(S.old), [n, w] = one[0] >= 30 ? one : [one[0] + was[0], one[1] + was[1]];
+    const lt = (S.lane || {})[j.role] || {}, foes = new Set(Object.keys(lt).map(Number).filter((o) => quadAt(lt[o], c) >= 0));
+    for (let i = 0; i < (lt[c] || []).length; i += 4) foes.add(lt[c][i]);
     const bOf = (g) => (Array.isArray(g.b) ? g.b.filter((x) => ok(x, 2)) : []), skOk = (k) => Array.isArray(k) && k.length >= 9 && k.every((x) => x >= 1 && x <= 4);
     // one-tricks: the players (by their code, u) with the most of these games, 3 or more, with their own most common
     // runes and spells, their buys and skill orders
@@ -55,18 +120,18 @@
     // pro players' games (Leaguepedia's name and team, pro), newest first (t: when, in seconds)
     const pros = all.filter((g) => Array.isArray(g.pro) && typeof g.pro[0] === 'string').slice(0, 5)
       .map((g) => ({ name: g.pro[0], team: String(g.pro[1] || ''), at: (+g.t || 0) * 1000, w: g.w, o: Number.isInteger(g.o) ? g.o : 0, rn: ok(g.rn, 11) ? g.rn : null, s: ok(g.s, 2) ? g.s : null, b: bOf(g) }));
-    return { elo: j.t === 'ed' ? 'ed' : '', role: POS[j.role] ? j.role : '', roles: j.roles && typeof j.roles === 'object' ? j.roles : {}, patch: now.length >= 30 ? String(j.patch) : '', n: games.length, w: games.filter((g) => g.w).length, all, yvs: (j.y && j.y.vs) || {},
+    return { elo: j.t === 'ed' ? 'ed' : '', role: POS[j.role] ? j.role : '', roles: j.roles && typeof j.roles === 'object' ? j.roles : {}, patch: one[0] >= 30 ? String(j.patch) : '', n, w, kept: games.length, all,
       runes: rn ? { perks: rn[0].split(',').map(Number), n: rn[1][0], w: rn[1][1] } : null, spells: sp ? sp[0].split(',').map(Number) : null,
       buys: games.map(bOf).filter((b) => b.length), bw: games.filter((g) => bOf(g).length).map((g) => g.w), skills: games.map((g) => g.k).filter(skOk), ones, pros,
-      vs: [...vs.values()].map((v) => ({ c: v.c, n: v.n, w: v.w, gold: v.gold.length ? Math.round(v.gold.reduce((a, b) => a + b, 0) / v.gold.length) : null })).sort((a, b) => b.n - a.n) };
+      vs: [...foes].map((o) => { const [n, w, gold] = laneVs(S, j.role, c, o); return { c: o, n, w, gold }; }).sort((a, b) => b.n - a.n) };
   }
-  const topOk = (t) => !!t && t.n >= 10; // enough games to go by
-  // high elo by role, from /riot/summary: each champion's games and wins in each role this patch, with the last patch
+  const topOk = (t) => !!t && t.kept >= 10; // enough games to go by
+  // each role's numbers: each champion's games and wins in each role this patch, with the last patch
   // added while this one has under 500 games (by), and each patch on its own (now, was). ban: the games each champion
-  // was banned in, of bn games whose bans were counted (b and bn, once our server counts bans). adj: a win rate pulled
-  // toward 50% (or e) while games are few. e: 'ed' for Emerald and Diamond's games (riotSum.ed).
-  function tiers(e = '') {
-    const s = e ? riotSum && riotSum.ed : riotSum;
+  // was banned in, of bn games (b and bn). adj: a win rate pulled
+  // toward 50% (or e) while games are few. e: 'ed' for Emerald and Diamond's games, '' for Master and up (your rank's, unless given).
+  function tiers(e = eloNow()) {
+    const s = numS(e);
     if (!s || !s.c || typeof s.c !== 'object') return null;
     if (tierMemo[e] && tierMemo[e].s === s) return tierMemo[e];
     const games = (c) => Object.values(c).reduce((n, r) => n + ((r && Array.isArray(r.TOP) ? r.TOP[0] : 0) | 0), 0) / 2; // two of each role a game
@@ -111,9 +176,10 @@
   // (eloNow) once that role has a champion with 10 of them.
   function renderTier() {
     riotCheck();
+    numCheck();
     renderTryDraft(); // beside it, outside champ select
     const ed = edOn() ? tiers('ed') : null, role = tierRole || myPos() || usualRole();
-    const e = !ed ? '' : tierElo ?? (eloNow() && [...(ed.by[role] || [])].some(([, [n]]) => n >= 10) ? 'ed' : ''), t = e ? ed : tiers();
+    const e = !ed ? '' : tierElo ?? (eloNow() && [...(ed.by[role] || [])].some(([, [n]]) => n >= 10) ? 'ed' : ''), t = e ? ed : tiers('');
     $('tierBox').hidden = !t || !t.n;
     if ($('tierBox').hidden) return;
     if (!ddVersion) ddSoon();
@@ -124,9 +190,9 @@
     const key = `${role} ${e} ${t.n} ${t.bn} ${rows.join(';')} ${ddVersion} ${tierAll}`, bans = t.bn >= 100; // ban rates once 100 games' bans are counted
     if ($('tierBox').dataset.key === key) return;
     $('tierBox').dataset.key = key;
-    $('tierTipNote').textContent = `${POS[role]} in ${t.n.toLocaleString('en-US')} ${eloOf(e)} games our server counted from Riot${t.patches.length ? `, patch ${t.patches.map(patchName).join(' and ')}` : ''}.${t.was[role] ? ' Win rates start from last patch’s.' : ''}`;
+    $('tierTipNote').textContent = `${POS[role]} in ${t.n.toLocaleString('en-US')} ${eloOf(e)} games${t.patches.length ? `, patch ${t.patches.map(patchName).join(' and ')}` : ''}.${t.was[role] ? ' Win rates start from last patch’s.' : ''}`;
     $('tierNote').hidden = !!rows.length;
-    $('tierNote').textContent = 'No champion has 10 games here yet: more come in every few minutes.';
+    $('tierNote').textContent = 'No champion has 10 games here yet.';
     $('tierBan').hidden = !bans;
     const s = rows.filter(([c]) => tierOf(c, role, t) === 'S'), shown = tierAll ? rows : s.length >= 3 ? s : rows.slice(0, 3); // What's new 202: S tier first (3 at least), See more for the rest
     $('tierMore').hidden = shown.length === rows.length && !tierAll;
@@ -157,7 +223,7 @@
 
   // ---- matchup tips: playing your champion against their champion in your lane, before the game (champ select and the
   // loading screen) and while you're dead (deadTips: Riot's rules keep advice out of the game itself, and Rayan's Riot
-  // contact said yes to this); on the Game page all game (What's new 239, Rayan's call). From the high elo games our server counts (how
+  // contact said yes to this); on the Game page all game (What's new 239, Rayan's call). From the high elo games (how
   // the matchup goes, gold and CS at 10 minutes, the runes, spells and early items players take in it, and what their
   // champion takes against yours; 5 games or more), your own games against it, the two champions' range and damage,
   // Riot's own tips for both (Data Dragon's allytips and enemytips) and your matchup note. Nothing from other sites.
@@ -195,23 +261,22 @@
   }
   const tipsMemo = new Map(); // the tips for each matchup asked for, while what they come from stays the same
   // duo: their other bot laner, for an ADC or a support (0 while unknown): tips against them go with the lane's, from
-  // the high elo games with them on the other team (each game's teams, kept since October 19), and with only them known
+  // your notes, the two champions and Riot's own tips, and with only them known
   function tipsFor(mine, foe, role, duo = 0) {
     const a = champOf(mine), b = champOf(foe), d = DUO[role] && duo !== foe && duo !== mine ? champOf(duo) : null;
     if (!a || a === b || !(b || d)) return null;
-    const top = topNow(mine, role, renderGame), them = b ? topNow(foe, role, renderGame) : null, ta = riotTips(a), tb = b && riotTips(b), td = d && riotTips(d);
-    const key = [mine, foe, role, duo, notes[noteKey(mine, foe)] || '', notes[noteKey(mine, duo)] || '', deepVer, !!ddItems, !!runeNames].join(), hit = tipsMemo.get(key);
+    const top = topMineNow(mine, role, renderGame), them = b ? topMineNow(foe, role, renderGame) : null, ta = riotTips(a), tb = b && riotTips(b), td = d && riotTips(d);
+    const key = [mine, foe, role, duo, notes[noteKey(mine, foe)] || '', notes[noteKey(mine, duo)] || '', deepVer, numKey(), !!ddItems, !!runeNames].join(), hit = tipsMemo.get(key);
     if (hit && hit.top === top && hit.them === them && hit.ta === ta && hit.tb === tb && hit.td === td) return hit.out;
     const A = a.name, B = b && b.name, D = d && d.name, lines = [], note = b && notes[noteKey(mine, foe)];
     let vsHi = null; // the high elo numbers, which the Game page draws (What's new 239)
     const kind = (x) => { const r = +((x.stats || {}).attackrange) || 0; return `${x.name} is ${r ? (r < 300 ? 'a melee ' : 'a ranged ') : 'a '}${String((x.tags || [])[0] || 'champion').toLowerCase()} with mostly ${isMagic(x) ? 'magic' : 'physical'} damage`; };
     if (note) lines.push(`Your note: ${note}`);
-    const vs = b ? ((top && top.all) || []).filter((g) => g.o === foe) : [], y = (b && top && top.yvs && top.yvs[foe]) || [], n = vs.length + (y[0] | 0); // and the last year's games, without gold or CS
-    if (n >= 5) {
-      const w = vs.filter((g) => g.w).length + (y[1] | 0), k = adj(w, n, 10), avg = (f) => { const v = vs.map(f).filter(Number.isFinite); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
-      const gold = avg((g) => g.g), cs = avg((g) => (Array.isArray(g.l) ? g.l[0] : NaN));
-      lines.push(`High elo: ${A} won ${w} of ${n} games against ${B}${gold == null ? '' : `, ${sgn(gold)} gold${cs == null ? '' : ` and ${sgn(cs)} CS`} at 10 minutes`}. ${k < 0.46 ? `A hard matchup for ${A}.` : k > 0.54 ? `A good matchup for ${A}.` : 'An even matchup.'}`);
-      vsHi = { w, n, k, gold, cs, line: lines[lines.length - 1] };
+    const vs = b ? ((top && top.all) || []).filter((g) => g.o === foe) : [], ln = b && laneVs(numS(), role, mine, foe); // the kept games, and the matchup in every game counted
+    if (ln) {
+      const [n, w] = ln, gold = 100 * tens(ln[2]), l = vs.map((g) => (Array.isArray(g.l) ? g.l[0] : NaN)).filter(Number.isFinite), cs = l.length >= 5 ? l.reduce((x, y) => x + y, 0) / l.length : null;
+      lines.push(`${eloIn(eloNow(), true)}: ${A} won ${w} of ${n} games against ${B}, ${goldTxt(gold / 100)} gold${cs == null ? '' : ` and ${sgn(cs)} CS`} at 10 minutes. ${gold <= -LEAD ? `A hard matchup for ${A}.` : gold >= LEAD ? `A good matchup for ${A}.` : 'An even matchup.'}`);
+      vsHi = { w, n, gold, cs, line: lines[lines.length - 1] };
     }
     if (b) {
       const mg = myGames().filter((g) => g.mode === 'CLASSIC').map((g) => { const m = g.ps[g.me], o = m.l ? g.ps.find((p) => p.t !== m.t && p.l === m.l) : null; return o && o.c === foe ? m : null; }).filter(Boolean);
@@ -230,9 +295,8 @@
       if (theirs) lines.push(`Against ${A}, high elo ${B} players take ${theirs}.`);
     }
     if (d) {
-      const dn = notes[noteKey(mine, duo)], pr = (pairsIn(mine, role) || { e: new Map() }).e.get(duo), both = b ? ((top && top.all) || []).filter((g) => g.o === foe && Array.isArray(g.e) && g.e.includes(duo)) : [];
+      const dn = notes[noteKey(mine, duo)];
       if (dn) lines.push(`Your note against ${D}: ${dn}`);
-      if (pr && pr[0] >= 5) lines.push(`High elo: ${A} won ${pr[1]} of ${pr[0]} games with ${D} on the other team${both.length >= 5 ? `, ${both.filter((g) => g.w).length} of ${both.length} against ${B} and ${D} together` : ''}.`);
       lines.push(`${kind(d)}${b && isMagic(b) === isMagic(d) ? `, like ${B}, so ${isMagic(d) ? 'magic resist' : 'armor'} helps against both` : `, so ${isMagic(d) ? 'magic resist' : 'armor'} helps against them`}.`);
       for (const t of ((td && td.enemy) || []).slice(0, 1)) lines.push(`Riot’s tip against ${D}: ${t}`);
     }

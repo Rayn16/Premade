@@ -8,6 +8,7 @@
 // Needs the npm packages peer@1.0.2, peerjs@1.5.4 and playwright; run with NODE_PATH listing their node_modules:
 //   NODE_PATH=/path/to/node_modules:$(npm root -g) node ingame.e2e.js        (SHOTS=folder saves screenshots)
 require('./site/join');
+const { numbers } = require('./fake-numbers');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -52,7 +53,7 @@ const TIPS = { Ahri: [['Use Charm to set up your combos.'], []], Zed: [[], ['Sta
 const champFull = (id) => ({ data: { [id]: { id, allytips: (TIPS[id] || [[]])[0], enemytips: (TIPS[id] || [[], []])[1] } } });
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
-// our server's high elo games of Ahri in the middle (server/worker.js /riot/champ): 40, 20 of them against Zed (8
+// the kept high elo games of Ahri in the middle (fake-numbers.js): 40, 20 of them against Zed (8
 // won, 150 gold behind and 5 CS ahead at 10 minutes). Each starts Doran's Ring, Luden's and Sorcerer's Shoes; in 30
 // Rabadon's then Zhonya's and then Banshee's Veil or Morellonomicon (15 each), in 10 Zhonya's then Rabadon's.
 const AHRI = { patch: '16.20', role: 'MIDDLE', roles: { MIDDLE: [40, 20] }, games: Array.from({ length: 40 }, (_, i) => ({
@@ -115,13 +116,10 @@ async function context(browser, name, { opts = {}, lcu = false, colour = '#333',
     if (u.endsWith('.json')) return r.fulfill({ json: { data: {} }, headers: cors });
     r.fulfill({ body: PNG, contentType: 'image/png', headers: cors });
   });
-  if (lcu) await c.route(/127\.0\.0\.1:9007\/riot\//, (r) => { // our server's Riot data, for the page without a room
-    const u = r.request().url().replace(/^.*?\/riot/, '');
-    if (u === '/summary') return r.fulfill({ json: { p: '16.20', c: {}, old: null, today: 5, total: 50, at: Date.now() }, headers: cors });
-    if (u.startsWith('/champ?c=103&r=MIDDLE&k=')) return r.fulfill({ json: AHRI, headers: cors });
-    if (u.startsWith('/champ?')) return r.fulfill({ json: { patch: '16.20', games: [] }, headers: cors });
-    r.fulfill({ status: 404, headers: cors });
-  });
+  if (lcu) { // for the page without a room
+    await numbers(c, () => ({ hi: { p: '16.20', c: { 103: AHRI.roles }, total: 50 }, champ: (k, role) => (k === 103 && role === 'MIDDLE' ? AHRI.games : null) }));
+    await c.route(/127\.0\.0\.1:9007\/riot\//, (r) => r.fulfill({ status: 404, headers: cors }));
+  }
   await c.addInitScript(([name, o, notes]) => {
     localStorage.setItem('lpc-setup', '1');
     localStorage.setItem('lpc-name', name);
@@ -355,7 +353,7 @@ const HEAL = [['Shadow', 'CHAOS', 'Zed', 'MIDDLE'], ['Blood', 'CHAOS', 'Vladimir
       await wait(page, () => !document.getElementById('liveWin').hidden, null, 'the win chance graph');
       const more = await page.evaluate(() => ({ lane: document.getElementById('liveLane').innerText.replace(/\s+/g, ' '), win: [document.querySelector('#liveWin .chart').getAttribute('aria-label'), ...[...document.querySelectorAll('#liveWin .when span')].map((x) => `${x.dataset.side} ${x.title}`)],
         teams: document.getElementById('liveTeams').innerText.replace(/\s+/g, ' '), faces: document.querySelectorAll('#liveTeams .itfaces img').length }));
-      assert.deepStrictEqual({ ...more, win: more.win.slice(1) }, { lane: 'Ahri against Zed Hard matchup 40% won 20 high elo games −150 gold at 10 +5 CS at 10 Zed is a melee assassin with mostly physical damage, so armor helps against them. You outrange Zed: 550 against 125. Riot’s tip against Zed: Stay away from the shadows. Riot’s tip against Zed: Zhonya’s Hourglass stops Death Mark. Riot’s tip for Ahri: Use Charm to set up your combos.',
+      assert.deepStrictEqual({ ...more, win: more.win.slice(1) }, { lane: 'Ahri against Zed Hard matchup 40% won 20 games −150 gold at 10 +5 CS at 10 Zed is a melee assassin with mostly physical damage, so armor helps against them. You outrange Zed: 550 against 125. Riot’s tip against Zed: Stay away from the shadows. Riot’s tip against Zed: Zhonya’s Hourglass stops Death Mark. Riot’s tip for Ahri: Use Charm to set up your combos.',
         win: ['us 5:00: your team took a dragon', 'us 8:20: your team took a tower'], teams: 'Your team Their team Damage 33% physical, 67% magic 40% physical, 60% magic Front line None No engage No frontline No engage', faces: 11 }, JSON.stringify(more));
       assert.match(more.win[0], /^Your team’s chance to win over the game: \d+% now$/);
       console.log('the Game page in a game: the build What to buy is on, in the version picked here or on the overlay; Change it from the build shown, Yours once changed, back to Premade’s; your lane with high elo’s numbers, the win chance with a dragon and a tower, both teams');

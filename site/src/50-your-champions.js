@@ -116,7 +116,7 @@
   }
   // a champion page's high elo part: its record, the most popular runes, spells, build and skill order, and the lane
   // matchups it wins and loses most (5 games or more), in a role you can change, from Emerald and Diamond's games
-  // instead once our server counts them and you pick them (or they're for your rank)
+  // instead when you pick them (or they're for your rank)
   function topSec(c, top, sec, p) {
     const roles = Object.entries(top.roles).filter(([r, v]) => POS[r] && Array.isArray(v) && v[0] > 0).sort((a, b) => b[1][0] - a[1][0]);
     const field = (label, options, value, set) => {
@@ -128,10 +128,10 @@
       return l;
     };
     const pick = Object.assign(document.createElement('div'), { className: 'toolbar' });
-    if (edOn()) pick.append(field('Games from ', [['', 'Challenger and Grandmaster'], ['ed', 'Emerald and Diamond']], top.elo, (v) => { champElo = v; }));
+    if (edOn()) pick.append(field('Games from ', [['', 'Master and up'], ['ed', 'Emerald and Diamond']], top.elo, (v) => { champElo = v; }));
     if (roles.length > 1) pick.append(field('Role ', roles.map(([r, [n]]) => [r, `${POS[r]} (${n} game${n === 1 ? '' : 's'})`]), top.role, (v) => { champRole = v; }));
     const role = POS[top.role] ? ` ${POS[top.role].toLowerCase()}` : '', head = [`In ${eloIn(top.elo)}`, pick.children.length && pick];
-    if (!topOk(top)) return sec(...head, p(`Not enough ${eloOf(top.elo)} games with ${champName(c)}${role} counted yet: our server adds some every few minutes.`));
+    if (!topOk(top)) return sec(...head, p(`Not enough ${eloOf(top.elo)} games with ${champName(c)}${role} yet.`));
     const b = ddItems ? buildFrom(top.buys) : null, sk = skillsFrom(top.skills), rn = top.runes, vs = top.vs.filter((v) => v.n >= 5), wr = (v) => v.w / v.n;
     const best = vs.filter((v) => wr(v) >= 0.5).sort((x, y) => wr(y) - wr(x)).slice(0, 4), worst = vs.filter((v) => wr(v) < 0.5).sort((x, y) => wr(x) - wr(y)).slice(0, 4);
     return sec(...head,
@@ -162,19 +162,11 @@
     }
     return out;
   }
-  // Champions to try: the champions the same high elo players play (/riot/alike: of the n players with c among the 8 they
-  // have the most mastery on, how many have each other one), asked again after an hour
-  const alikes = new Map(); // champion -> { at, d: { n, list: [[champion, players]] } }
+  // Champions to try: the champions the same high elo players play (alike.json: of the n players with c among the 8 they
+  // have the most mastery on, how many have each other one)
   function alikeNow(c, redraw) {
-    const a = alikes.get(c);
-    if (riotOn && (!a || performance.now() - a.at > 3600e3)) {
-      const x = { at: performance.now(), d: a ? a.d : null };
-      alikes.set(c, x);
-      fetch(`${serverUrl}/riot/alike?c=${c}`).then((r) => (r.ok ? r.json() : null)).then((j) => {
-        if (j && Array.isArray(j.list) && j.n > 0) { x.d = { n: j.n, list: j.list.filter((v) => Array.isArray(v) && champOf(v[0]) && v[1] > 0) }; redraw(); }
-      }).catch(() => {});
-    }
-    return a ? a.d : null;
+    const a = (numFile('alike.json', redraw) || {})[c];
+    return a && a.n > 0 && Array.isArray(a.list) ? { n: a.n, list: a.list.filter((v) => Array.isArray(v) && champOf(v[0]) && v[1] > 0) } : null;
   }
   function tryTiles(c, al, skip = []) { // the first 4 of alikeNow(c), but those in skip
     const d = document.createElement('div');

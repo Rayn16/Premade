@@ -94,7 +94,7 @@
     const path = `/lol-item-sets/v1/item-sets/${me0.summonerId}/sets`, cur = await lcuGet(path);
     const r = cur && Array.isArray(cur.itemSets) ? await lcuAsk('PUT', path, { accountId: cur.accountId, timestamp: Date.now(), itemSets: [...cur.itemSets.filter((s) => s && s.uid !== set.uid), set] }) : { status: 0 };
     buildNote = !okStatus(r) ? 'Couldn’t add the build to League’s shop.' : !(t && t.core.length) ? `Items: your build on ${name} from ${b.n} of your games is in League’s shop as “${set.title}”.`
-      : `Items: the ${eloIn(top.elo)} build on ${name} (from ${top.n} games)${b ? ` and yours (from ${b.n} of your games) are` : ' is'} in League’s shop as “${set.title}”.`;
+      : `Items: the ${eloIn(top.elo)} build on ${name} (from ${top.kept} games)${b ? ` and yours (from ${b.n} of your games) are` : ' is'} in League’s shop as “${set.title}”.`;
     renderGame();
   }
   // ---- the build you can change (What's new 47): the whole build what to buy next goes by, on the Pregame page once
@@ -117,7 +117,7 @@
       const b = buildFrom(top.buys), ids = [...b.core, b.boots, ...b.more].filter(Boolean), of = new Map();
       for (const s of top.buys) for (const id of new Set(s.map(([, x]) => x))) of.set(id, (of.get(id) || 0) + 1);
       const with3 = (top.bw || []).filter((w, i) => b.core.length && b.core.every((x) => top.buys[i].some(([, y]) => y === x))), won = with3.filter(Boolean).length;
-      return { ids, of, n: top.buys.length, why: `Premade’s build: what ${eloIn(top.elo)} players buy on ${name}${POS[top.role] ? ' ' + POS[top.role].toLowerCase() : ''} (${top.buys.length} games${top.patch ? ' this patch' : ''}, counted by our server from Riot’s games). The three items they finish first most, in their usual order, then their boots and what they build after.${with3.length >= 5 ? ` Games with all three first items: won ${pct(won / with3.length)} of ${with3.length}.` : ''}` };
+      return { ids, of, n: top.buys.length, why: `Premade’s build: what ${eloIn(top.elo)} players buy on ${name}${POS[top.role] ? ' ' + POS[top.role].toLowerCase() : ''} (${top.buys.length} games${top.patch ? ' this patch' : ''}, counted from Riot’s games). The three items they finish first most, in their usual order, then their boots and what they build after.${with3.length >= 5 ? ` Games with all three first items: won ${pct(won / with3.length)} of ${with3.length}.` : ''}` };
     }
     const b = buildOf(c, pos);
     return b ? { ids: [...b.core, b.boots, ...b.more].filter(Boolean), of: new Map(), n: 0, why: `Your own usual build on ${name}, from ${b.n} of your games: not enough games at your rank yet.` } : null;
@@ -274,13 +274,13 @@
     const v = t.vs, head = mk('div', 'ibhead'), parts = [head];
     head.append(...[lane.foe, lane.duo].filter(Boolean).map((c) => img(champImg(c), 'ibchamp')), mk('h3', 'ph', t.title));
     if (v) {
-      const tag = mk('span', 'tag', v.k < 0.46 ? 'Hard matchup' : v.k > 0.54 ? 'Good matchup' : 'Even matchup'), rate = mk('div', 'ibrate'), won = mk('div'), num = mk('span'), track = mk('span', 'ibtrack won'), fill = mk('i');
-      if (v.k < 0.46 || v.k > 0.54) tag.dataset.k = v.k < 0.46 ? 'bad' : 'good';
+      const tag = mk('span', 'tag', v.gold <= -LEAD ? 'Hard matchup' : v.gold >= LEAD ? 'Good matchup' : 'Even matchup'), rate = mk('div', 'ibrate'), won = mk('div'), num = mk('span'), track = mk('span', 'ibtrack won'), fill = mk('i');
+      if (Math.abs(v.gold) >= LEAD) tag.dataset.k = v.gold < 0 ? 'bad' : 'good';
       head.append(tag);
       num.append(mk('b', '', pct(v.w / v.n)), ' won');
       fill.style.width = pct(v.w / v.n);
       track.append(fill);
-      won.append(num, track, mk('small', '', `${v.n} high elo games`));
+      won.append(num, track, mk('small', '', `${v.n} games`));
       rate.append(won);
       for (const [x, what] of [[v.gold, 'gold at 10'], [v.cs, 'CS at 10']]) {
         if (x == null) continue;
@@ -471,7 +471,7 @@
     const ok = (c) => !!champOf(c) && !banned.has(c) && !team.has(c) && !((mine.get(c) || 0) >= 3) && (!Array.isArray(bannable) || bannable.includes(c));
     const nem = nemeses().filter((x) => ok(x.c)).slice(0, 3).map((x) => ({ c: x.c, why: `You lost ${x.l} of ${x.n} against it` })), pos = myPos();
     const strong = [...((pos && (tiers() || { by: {} }).by[pos]) || [])].filter(([c, [n]]) => n >= 10 && playsIn(c, pos) && ok(c) && !nem.some((x) => x.c === c))
-      .sort((a, b) => advBase(b[0], pos) - advBase(a[0], pos)).map(([c, [n, w]]) => ({ c, why: `High elo: ${pct(w / n)} of ${n} games, ${POS[pos].toLowerCase()}` }));
+      .sort((a, b) => advBase(b[0], pos) - advBase(a[0], pos)).map(([c, [n, w]]) => ({ c, why: `${eloIn(eloNow(), true)}: ${pct(w / n)} of ${n} games, ${POS[pos].toLowerCase()}` }));
     return [...nem, ...strong].slice(0, 6);
   }
   // Matchup notes: what you wrote about playing one champion against another (lpc-notes, "yours|theirs" by number),

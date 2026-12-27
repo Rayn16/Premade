@@ -242,7 +242,7 @@
   const POOL = [['keep', 'good', 'Keep'], ['practice', 'warn', 'Practice'], ['drop', 'bad', 'Drop']];
   function renderMyChamps(g) {
     const had = !!tiers(), pool = poolOf(g), pill = new Map(POOL.flatMap(([k, t, n]) => pool[k].map((s) => [s.c, [t, n]]))), by = new Map();
-    riotCheck().then(() => { if (!had && tiers() && !statsView.hidden && statsTab === 'champs') renderStats(); }); // Practice needs the high elo tiers
+    numCheck().then(() => { if (!had && tiers() && !statsView.hidden && statsTab === 'champs') renderStats(); }); // Practice needs the high elo tiers
     for (const x of g) {
       if (!champOf(x.champ)) continue;
       const s = by.get(x.champ) || { c: x.champ, n: 0, w: 0, k: 0, d: 0, a: 0, cs: 0, min: 0 };
@@ -408,21 +408,13 @@
     }).join('') + `<line class="axis" x1="8" x2="${W - 8}" y1="${base}" y2="${base}"/>`;
     $('serverFrom').textContent = label(list[0]);
     $('serverBox').hidden = false;
-    let sum = null; // and the high elo games it counted from Riot, for popular runes, builds and matchups
+    // the games in League's numbers, from each server, and when they were last counted
+    await numCheck();
+    const S = riotSum, gamesIn = (x) => { const by = Object.entries(x.by || {}).filter(([p, v]) => PLATS[p] && v > 0); return `${(x.total | 0).toLocaleString('en-US')}${by.length > 1 ? ` (${by.map(([p, v]) => `${PLATS[p][0]} ${v.toLocaleString('en-US')}`).join(', ')})` : ''}`; };
+    $('serverRiot').hidden = !S;
+    if (S) $('serverRiot').textContent = `Ranked games counted from Riot, on GitHub: ${gamesIn(S)} from Master up${S.ed && S.ed.total > 0 ? ` and ${gamesIn(S.ed)} from Emerald and Diamond` : ''}${/^\d+\.\d+$/.test(S.p) ? `, patch ${patchName(S.p)}` : ''}${S.done > 0 ? `. Last counted ${dayText(S.done * 1000)}` : ''}.`;
+    let sum = null;
     try { const r = await fetch(`${serverUrl}/riot/summary?more=1`); if (r.ok) sum = await r.json(); } catch {}
-    $('serverRiot').hidden = !(sum && Number.isFinite(sum.total));
-    const servers = Object.entries((sum && sum.by) || {}).filter(([p, v]) => PLATS[p] && v > 0); // the games from each server
-    if (!$('serverRiot').hidden) $('serverRiot').textContent = `High elo games counted from Riot: ${(sum.total | 0).toLocaleString('en-US')}${servers.length > 1 ? ` (${servers.map(([p, v]) => `${PLATS[p][0]} ${v.toLocaleString('en-US')}`).join(', ')})` : ''}, ${n(sum.today | 0, 'game')} today${/^\d+\.\d+$/.test(sum.p) ? `, patch ${patchName(sum.p)}` : ''}${sum.from > 0
-      ? `, going back to ${new Date(sum.from * 1000).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}. Matchups use all of them, and runes, builds and skill orders the recent ones (older ones are out of date).`
-      : '. They give the most popular runes, builds, skill orders and matchups.'}`;
-    // with more: Emerald and Diamond's games (ed), the pro players' accounts found from Leaguepedia's player list (pros,
-    // last read at lp) and the high elo players asked about their champions (pools)
-    const ed = sum && sum.ed, eds = Object.entries((ed && ed.by) || {}).filter(([p, v]) => PLATS[p] && v > 0), lp = (sum && sum.lp) || {};
-    const more = [ed && ed.total > 0 && `Emerald and Diamond games counted from Riot: ${(ed.total | 0).toLocaleString('en-US')}${eds.length > 1 ? ` (${eds.map(([p, v]) => `${PLATS[p][0]} ${v.toLocaleString('en-US')}`).join(', ')})` : ''}, ${n(ed.today | 0, 'game')} today.`,
-      lp.at > 0 && (lp.ok ? `Pro players found from Leaguepedia’s player list: ${(sum.pros | 0).toLocaleString('en-US')}, read ${dayText(lp.at)}.` : 'Leaguepedia’s player list didn’t answer last time; our server asks again within a day.'),
-      sum && sum.pools > 0 && `High elo players asked which champions they play, for Champions to try: ${sum.pools.toLocaleString('en-US')}.`].filter(Boolean);
-    $('serverMore').hidden = !more.length;
-    $('serverMore').textContent = more.join(' ');
     // how much of Cloudflare's free plan the Riot data used today (server/worker.js use, with the plan's limits in lim)
     const u = sum && sum.use, lim = (u && u.lim) || {}, pc = (k) => `${Math.min(999, Math.round((100 * (+u[k] || 0)) / lim[k]))}%`;
     $('serverUse').hidden = !(u && u.day && ['write', 'req', 'read', 'ms'].every((k) => lim[k] > 0));

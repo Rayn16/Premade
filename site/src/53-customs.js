@@ -274,12 +274,12 @@
     $('draftStop').textContent = isHost() && draft && !done ? 'End the draft' : 'Close';
   }
   // the pick helper in a Mock draft (What's new 190): each player on a side sees the top 3 for their side (champion, a
-  // word, their lane and team as pictures) and every champion's score on its square, for one role: Role roulette's or
+  // word and their lane as a picture) and every champion's score on its square, for one role: Role roulette's or
   // Best roles' for you, else the first one your side still needs (roles guessed from its picks), or the one picked
   let mdRole = '';
   function renderMdHelp(done) {
     const side = done || dv.over ? '' : dv.blue.includes(slot) ? 'B' : dv.red.includes(slot) ? 'R' : '', t = tiers(), sq = [...$('draftGrid').children];
-    if (side && !t) riotCheck(); // our server's high elo games, asked once a minute at most
+    if (side) numCheck();
     $('mdHelp').hidden = !side || !t || !t.n;
     if ($('mdHelp').hidden) { for (const b of sq) b.querySelector('.dsc')?.remove(); $('mdHelp').dataset.key = ''; return; }
     const num = (id) => +((champOf(id) || {}).key) || 0, acts = dv.acts.slice(0, dv.step);
@@ -291,9 +291,9 @@
     $('mdHelp').dataset.key = key;
     $('mdHead').textContent = `Top 3 for ${side === 'B' ? 'blue' : 'red'} side, ${POS[role]}`;
     for (const b of $('mdRoles').children) b.setAttribute('aria-selected', String(b.dataset.role === role));
-    const lane = d.them.some((p) => p.c > 0 && (DUO[role] ? !!DUO[p.role] : p.role === role)), id = (c) => (champOf(c) || {}).id;
+    const id = (c) => (champOf(c) || {}).id;
     $('mdRows').replaceChildren(...pool.filter((x) => !x.off).slice(0, 3).map((x) => topRow(x, d, role, { compact: true, click: () => draftPick(id(x.id)) })));
-    $('mdNote').textContent = `${lane ? '' : `Their ${POS[role].toLowerCase()} isn’t picked yet, so the lane pictures wait. `}The number on each square is how it does in this draft for your side.`;
+    $('mdNote').textContent = advOpts.mode === 'matchups' ? 'The number on each square is its gold lead at 10 minutes.' : 'The number on each square is how it does in this draft for your side.';
     const by = new Map(pool.map((x) => [id(x.id), x.s]));
     for (const b of sq) { b.querySelector('.dsc')?.remove(); if (by.has(b.dataset.c)) b.append(advBadge(by.get(b.dataset.c))); }
   }

@@ -97,7 +97,6 @@ const month = (t) => new Date(t).toLocaleDateString('en-GB', { month: 'short', y
     await ctx.route(/127\.0\.0\.1:9019\/(riot|stats)/, (r) => { // our server, with Riot behind /riot/api
       const u = new URL(r.request().url()), p = u.pathname;
       let m;
-      if (p === '/riot/summary') return r.fulfill({ json: { p: '15.20', c: {}, old: null, today: 1, total: 100, at: 0 }, headers: cors });
       if (p === '/riot/past') return r.fulfill({ json: { s: {} }, headers: cors });
       if (!p.startsWith('/riot/api/')) return r.fulfill({ status: 404, json: {}, headers: cors });
       calls.push({ p: p.slice(9) + u.search, phase: R.phase, bg: u.searchParams.get('bg') });

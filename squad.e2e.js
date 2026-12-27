@@ -6,6 +6,7 @@
 // gave, a ban moving a plan at once, swaps beside a card), the squad kept after a restart, and never a /squad request.
 //   NODE_PATH=/path/to/node_modules node squad.e2e.js        (SHOTS=folder saves screenshots)
 require('./site/join');
+const { numbers } = require('./fake-numbers');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -36,8 +37,6 @@ const ID = Object.fromEntries(CH.map(([n, k]) => [n, k])), NAME = Object.fromEnt
 const DDATA = Object.fromEntries(CH.map(([id, key, tags, mg]) => [id, { id, key: String(key), name: id === 'LeeSin' ? 'Lee Sin' : id, tags: tags.split(','), info: mg ? { attack: 2, magic: 8 } : { attack: 8, magic: 2 }, stats: { attackrange: 125 } }]));
 // high elo: every champion 100 games in its role (Syndra, Jhin, Ornn and Viego the strongest, 58 won), the rest 50 won
 const SUM = { p: '16.23', c: Object.fromEntries(CH.map(([n, k, , , r]) => [k, { [r]: [100, ['Syndra', 'Jhin', 'Ornn', 'Viego'].includes(n) ? 58 : 50] }])), old: null, today: 5, total: 999, at: 0 };
-// /riot/champ: 20 games each, half won; Jinx at the bottom won 15 of 20 with Thresh on her team
-const champ = (c, role) => ({ patch: '16.23', role, roles: { [role]: [20, 10] }, games: Array.from({ length: 20 }, (_, i) => ({ p: '16.23', t: 1000 + i, w: c === 222 ? +(i < 15) : +(i < 10), o: null, g: 0, s: [4, 14], rn: null, b: [], k: null, x: null, l: null, a: c === 222 ? [412] : [] })) });
 
 // Rayan's games with each friend on his team (newest first): [friend, role, champion, games, wins]; Rayan plays Ahri
 // in the middle in most (Lux every 4th); the first 5 Thresh games had Noor on Jinx too
@@ -89,11 +88,10 @@ async function context(browser, store) {
     const nm = decodeURIComponent(u.replace(/^.*\//, '').replace(/(_\d+)?\.(png|jpg)$/, '')), h = [...nm].reduce((t, c) => t + c.charCodeAt(0) * 37, 0) % 360; // a coloured square with the name's first letter
     r.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="hsl(${h} 40% 34%)"/><text x="5" y="7.2" font-size="6" text-anchor="middle" fill="#fff" font-family="sans-serif">${nm[0]}</text></svg>` });
   });
+  await numbers(ctx, () => ({ hi: SUM }));
   await ctx.route(/127\.0\.0\.1:9096\//, (r) => {
     const u = new URL(r.request().url());
     if (u.pathname.startsWith('/squad')) { S.squadAsks++; return r.fulfill({ status: 404, json: {}, headers: cors }); }
-    if (u.pathname === '/riot/summary') return r.fulfill({ json: SUM, headers: cors });
-    if (u.pathname === '/riot/champ') return r.fulfill({ json: champ(+u.searchParams.get('c'), u.searchParams.get('r')), headers: cors });
     if (u.pathname === '/friends') return r.fulfill({ json: { has: {}, inv: [] }, headers: cors });
     r.fulfill({ status: 404, json: {}, headers: cors });
   });

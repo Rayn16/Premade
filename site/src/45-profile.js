@@ -348,18 +348,13 @@
     }
     return t ? t.s : null;
   }
-  // Pro player and Top 10 on a champion (What's new 170): our server's /riot/past also answers pro: [name, team] for a
-  // pro player's account and, with c, top: their place by high elo games on that champion. Nothing until Rayan deploys
-  // that server, so the tags just don't show. By Riot ID (League's client's puuid isn't Riot's), once a game each.
-  const proInfo = new Map(); // 'name#tag champion' -> { pro, top }, null while asking
+  // Pro player (What's new 170): Leaguepedia's name and team for an account (pros.json, by the first 16 characters of
+  // Riot's id for it; League's client's puuid isn't Riot's, so by Riot ID)
   function proOf(p) {
-    const k = `${p.name} ${p.champ}`;
-    if (!proInfo.has(k) && riotOn && /#/.test(p.name || '') && PLATS[myPlat]) {
-      proInfo.set(k, null);
-      riotUp({ n: p.name, plat: myPlat }).then((u) => (u ? fetch(`${serverUrl}/riot/past?u=${encodeURIComponent(u)}&c=${p.champ | 0}`) : null)).then((r) => (r && r.ok ? r.json() : null))
-        .then((j) => { if (j && (Array.isArray(j.pro) || j.top > 0)) { proInfo.set(k, { pro: Array.isArray(j.pro) ? j.pro.slice(0, 2).map(String) : null, top: j.top | 0 }); renderGame(); } }).catch(() => {});
-    }
-    return proInfo.get(k) || null;
+    const pros = /#/.test(p.name || '') && PLATS[myPlat] ? numFile('pros.json', renderGame) : null, w = pros && riotUp({ n: p.name, plat: myPlat });
+    if (w && !w.u) w.then((u) => { if (u && pros[u.slice(0, 16)]) renderGame(); }).catch(() => {});
+    const x = w && w.u && pros[w.u.slice(0, 16)];
+    return Array.isArray(x) ? x.map(String) : null;
   }
   // what League's client says about someone's seasons, { season: { queue: [end, peak] } }: where last season ended and
   // its peak, and this season's peak. Yours is kept on this computer (lpc-past), for when League is closed; by Riot ID,
@@ -667,17 +662,17 @@
     $('proStatus').hidden = !st;
     if (st) { $('proStatus').firstChild.dataset.h = st[0]; $('proStatus').lastChild.textContent = st[1]; }
   }
-  async function riotCheck() { // whether our server has Riot data (it answers /riot/summary): asked once a minute at most
-    if (performance.now() - riotAt < 60000) return;
+  async function riotCheck() { // whether our server answers, for looking players up: asked every 10 minutes while it does, every minute while it doesn't
+    if (performance.now() - riotAt < (riotOn ? 600e3 : 60e3)) return;
     riotAt = performance.now();
-    let on = false;
-    let why = '';
-    try { const r = await fetch(`${serverUrl}/riot/summary`), j = r.ok ? await r.json() : null; on = !!j && Number.isFinite(j.total); if (on) riotSum = j; else why = `HTTP ${r.status}`; } catch (e) { why = e.message; }
-    if (!on && (riotOn || !riotAsked)) clog(`our server's /riot/summary failed: ${why}`); // once each time it stops answering
+    let on = false, why = '';
+    try { const r = await fetch(`${serverUrl}/`); on = r.ok; why = `HTTP ${r.status}`; } catch (e) { why = e.message; }
+    if (!on && (riotOn || !riotAsked)) clog(`our server didn't answer: ${why}`); // once each time it stops answering
     riotAsked = true;
-    $('eloBox').hidden = !edOn(); // Settings > Pregame: which games, once our server counts Emerald and Diamond's
-    if (on !== riotOn) { riotOn = on; if (!profView.hidden) renderProfile(); }
-    if (on || lcu === 'ChampSelect') renderGame(); // the tier list and the picks go by its counts; the pick helper says when it can't
+    if (on === riotOn) return;
+    riotOn = on;
+    if (!profView.hidden) renderProfile();
+    renderGame(); // your team's past ranks and tags
   }
   async function riotGet(host, path, again) { // one of Riot's API calls through our server; null when Riot has nothing there
     await sleep((riotSlot = Math.max(Date.now(), riotSlot + 100)) - Date.now()); // 10 a second at most: our server lets 15 a second through for everyone
@@ -765,7 +760,7 @@
       else if (rk === undefined) txt.textContent = 'Looking up…';
       else if (!q || !TIERS.includes(q.tier)) txt.textContent = rk ? 'Unranked' : '—';
       else {
-        const n = (q.wins | 0) + (q.losses | 0), w = n ? Math.round((100 * q.wins) / n) : 0, bar = el('i', 'lbar'), fill = el('i');
+        const n = (q.wins | 0) + (q.losses | 0), w = n ? Math.round((100 * q.wins) / n) : 0, bar = el('i', 'lwr'), fill = el('i');
         fill.style.width = w + '%';
         bar.append(fill);
         const top = el('span'), tb = el('b', '', rkName(q)), wl = el('small');

@@ -10,6 +10,7 @@
 // Needs the npm packages peer@1.0.2, peerjs@1.5.4 and playwright; run with NODE_PATH listing their node_modules:
 //   NODE_PATH=/path/to/node_modules:$(npm root -g) node ranks.e2e.js        (SHOTS=folder saves screenshots)
 require('./site/join');
+const { numbers } = require('./fake-numbers');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -109,8 +110,8 @@ function fakeApp() { // the desktop app 1.13 (client/preload.js), with League's 
     } };
 }
 
-// our server's count of Europe West's ladder: 100 players from Master up (all 0-9 LP) and 1,000 in each division below
-const PLACES = { p: 'euw1', at: Math.round(Date.now() / 1000), lp: [100], d: Object.fromEntries(['DIAMOND', 'EMERALD', 'PLATINUM', 'GOLD', 'SILVER', 'BRONZE', 'IRON'].flatMap((t) => ['I', 'II', 'III', 'IV'].map((d) => [`${t} ${d}`, 1000]))) };
+// the count of Europe West's ladder (places.json): 100 players from Master up (all 0-9 LP) and 1,000 in each division below
+const PLACES = { at: Math.round(Date.now() / 1000), lp: [100], d: Object.fromEntries(['DIAMOND', 'EMERALD', 'PLATINUM', 'GOLD', 'SILVER', 'BRONZE', 'IRON'].flatMap((t) => ['I', 'II', 'III', 'IV'].map((d) => [`${t} ${d}`, 1000]))) };
 const asked = [];
 
 async function context(browser) {
@@ -119,11 +120,8 @@ async function context(browser) {
   await ctx.route(PEERJS_URL, (r) => r.fulfill({ body: PEERJS, headers: { 'content-type': 'text/javascript', ...cors } }));
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
   await ctx.route('**/latest.yml', (r) => r.fulfill({ status: 404, body: '' }));
-  await ctx.route(/127\.0\.0\.1:9007\/(riot|stats)/, (r) => {
-    const u = new URL(r.request().url());
-    if (u.pathname === '/riot/places') { asked.push(u.search); return r.fulfill(u.searchParams.get('p') === 'euw1' ? { json: PLACES, headers: cors } : { status: 200, json: {}, headers: cors }); }
-    r.fulfill({ status: 404, json: {}, headers: cors });
-  });
+  await numbers(ctx, () => ({ hi: { p: '15.20', c: {} }, places: { euw1: PLACES } }), asked);
+  await ctx.route(/127\.0\.0\.1:9007\/(riot|stats)/, (r) => r.fulfill({ status: 404, json: {}, headers: cors }));
   await ctx.route(/ddragon\.leagueoflegends\.com/, (r) => {
     const u = r.request().url();
     if (u.endsWith('versions.json')) return r.fulfill({ json: ['1.1', '1.0'], headers: cors });
@@ -180,7 +178,7 @@ const calls = (re) => L.calls.filter((c) => re.test(c));
     assert.strictEqual(await solo.locator('.mmr').textContent(), 'Your games are around Gold I while you’re Silver II, so you should climb fast. You win about 28 LP and lose about 16, so your hidden MMR is above your rank.');
     // 100 from Master up, 17 divisions from Diamond I to Silver I, and 60% of Silver II's 1,000 above Silver II 40 LP: #17,701 of 28,100
     assert.match(await solo.textContent(), /Top 63% of EUW · about #17,701/);
-    assert.strictEqual(asked.length, 1, 'the ladder count asked once');
+    assert.strictEqual(asked.filter((f) => f === 'places.json').length, 1, 'the ladder count asked once');
     assert.strictEqual(await page.locator('#proRanks .rank', { hasText: 'Flex' }).locator('.mmr').count(), 0, 'Solo/Duo only');
     await shot(page, 'profile-mmr-ladder');
     console.log('Profile: hidden MMR from the ranks in your last Solo/Duo games and your LP, and your place on the ladder');

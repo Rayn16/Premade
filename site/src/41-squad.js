@@ -3,9 +3,9 @@
   // A friend's champions and roles are what they played on your team in your Summoner's Rift games (duoAll), yours your
   // own games there: no mastery, nobody else's match history. A comp: every way to share out the roles among you (each
   // in a role they play, a tenth of their games or more, 3 at most; nobody fits: any role, its strongest high elo picks,
-  // new to them), each player's top 5 there, scored on the pick helper's scale: high elo strength in the role and
-  // the player's games on it (Balanced), how each two go together in high elo and in your games together, and what the
-  // team lacks (Matchups). The 3 best that differ in 2 picks or more. Banned and taken champions are out.
+  // new to them), each player's top 5 there, scored on the pick helper's scale for winning: the win rate in the role, the
+  // player's games on it, your games together and what the team lacks. The 3 best that differ in 2 picks or more. Banned
+  // and taken champions are out.
   let squadM = load('lpc-squad', []);
   if (!Array.isArray(squadM)) squadM = []; // the server squad before 223 (one object, voice names only): the new one starts empty
   squadM = squadM.filter((x) => x && typeof x.u === 'string' && x.u && typeof x.riot === 'string').slice(0, 4);
@@ -59,30 +59,30 @@
   }
   const sqFront = (c) => !!c && (c.tags || []).some((t) => t === 'Tank' || t === 'Fighter');
   // one pick's own part: its high elo strength, the player's games on it (-5 new to them) and -5 off their roles
-  function sqOwn(p, mode) {
+  function sqOwn(p) {
     const P = p.k ? sqPool(p.k) : null, off = P && !P.roles.includes(p.r) ? -5 : 0;
-    return off + (mode === 'matchups' ? 0 : 100 * (advBase(p.c, p.r) - 0.5)) + (mode === 'balanced' && P ? sqComfort(p.l || []) : 0);
+    return off + 100 * (advBase(p.c, p.r) - 0.5) + (P ? sqComfort(p.l || []) : 0);
   }
-  function sqPair(a, b, mode) { // two picks together: high elo games with both on one team (as advScore's With), and your games together (twice mineScore's scale, as duoPart's was before What's new 264)
-    const p = (pairsIn(b.c, b.r) || { a: new Map() }).a.get(a.c), e = clamp(advBase(a.c, a.r) + advBase(b.c, b.r) - 0.5), l = sqTog(a, b), n = l.length, w = l.filter((g) => g.w).length;
-    return (p ? 100 * ((p[1] + K_PAIR * e) / (p[0] + K_PAIR) - e) : 0) + (n ? Math.min(3, 1 + n / 2) + (n >= 5 ? 10 * (w / n - 0.5) : 0) : 0);
+  function sqPair(a, b) { // two picks together: your games together (twice mineScore's scale, as duoPart's was before What's new 264)
+    const l = sqTog(a, b), n = l.length, w = l.filter((g) => g.w).length;
+    return n ? Math.min(3, 1 + n / 2) + (n >= 5 ? 10 * (w / n - 0.5) : 0) : 0;
   }
-  const sqFoe = (p, foes, mode) => (!foes.length ? 0 : advScore(p.c, p.r, [], foes).v); // against their team on the board
+  const sqFoe = (p, foes) => winIn(p.c, p.r, laneIn(foes, p.r)).l; // against their laner on the board
   function sqNeed(cs) { // what the team lacks once 4 have champions: magic or physical damage, a front line
     const ch = cs.map(champOf).filter(Boolean), ap = ch.filter(isMagic).length;
     return ch.length < 4 ? 0 : (!ap || ap === ch.length ? -2 : 0) + (ch.some(sqFront) ? 0 : -1.5);
   }
   // a comp's score: each pick's (its own part, each pair it's in, its lane) and their mean, on the pick helper's scale
-  function sqScore(picks, mode = advOpts.mode, foes = []) {
-    const s = picks.map((p) => sqOwn(p, mode) + sqFoe(p, foes, mode));
-    for (let i = 0; i < picks.length; i++) for (let j = i + 1; j < picks.length; j++) { const v = sqPair(picks[i], picks[j], mode); s[i] += v; s[j] += v; }
+  function sqScore(picks, foes = []) {
+    const s = picks.map((p) => sqOwn(p) + sqFoe(p, foes));
+    for (let i = 0; i < picks.length; i++) for (let j = i + 1; j < picks.length; j++) { const v = sqPair(picks[i], picks[j]); s[i] += v; s[j] += v; }
     const nd = sqNeed(picks.map((p) => p.c));
     return { s, t: (picks.length ? s.reduce((n, x) => n + x, 0) / picks.length : 0) + nd };
   }
   const sqPerms = (n, rs) => (!n ? [[]] : rs.flatMap((r) => sqPerms(n - 1, rs.filter((x) => x !== r)).map((l) => [r, ...l])));
   let sqBestMemo = { k: '' };
-  function sqBest(keys = sqPlayers(), gone = new Set(), mode = advOpts.mode, foes = []) { // the 3 best comps: [{ picks: [{ k, r, c, l, fresh }], t }]
-    const t0 = tiers(), k = JSON.stringify([keys, [...gone], mode, foes.map((f) => [f.c, f.role]), sqData().k, topsVer, t0 && t0.n, !!champPos]);
+  function sqBest(keys = sqPlayers(), gone = new Set(), foes = []) { // the 3 best comps: [{ picks: [{ k, r, c, l, fresh }], t }]
+    const k = JSON.stringify([keys, [...gone], foes.map((f) => [f.c, f.role]), sqData().k, numKey(), !!champPos]);
     if (sqBestMemo.k === k) return sqBestMemo.v;
     const rs = Object.keys(POS), fits = (sp) => keys.every((x, i) => sqPool(x).roles.includes(sp[i]));
     let splits = sqPerms(keys.length, rs).filter(fits);
@@ -92,8 +92,8 @@
     for (const sp of splits) {
       const opts = keys.map((x, i) => sqOpts(x, sp[i], gone, loose ? 3 : 5).map((o) => ({ ...o, k: x, r: sp[i] })));
       if (opts.some((o) => !o.length)) continue;
-      const own = opts.map((os) => os.map((p) => sqOwn(p, mode) + sqFoe(p, foes, mode))), pv = {};
-      for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) pv[i + '/' + j] = opts[i].map((a) => opts[j].map((b) => sqPair(a, b, mode)));
+      const own = opts.map((os) => os.map((p) => sqOwn(p) + sqFoe(p, foes))), pv = {};
+      for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) pv[i + '/' + j] = opts[i].map((a) => opts[j].map((b) => sqPair(a, b)));
       const at = [], go = (i, sum) => { // sum: each pick's own part and each pair twice (both picks have it), as sqScore adds them
         if (i === keys.length) { const picks = at.map((a, x) => opts[x][a]); all.push({ picks, t: sum / keys.length + sqNeed(picks.map((p) => p.c)) }); return; }
         for (let a = 0; a < opts[i].length; a++) {
@@ -114,15 +114,15 @@
     return keep;
   }
   // a player's other champions in their slot, the rest of the comp kept: each with the comp's mean after it, best first
-  function sqSwaps(picks, key, gone, mode = advOpts.mode, foes = []) {
+  function sqSwaps(picks, key, gone, foes = []) {
     const i = picks.findIndex((p) => p.k === key);
     if (i < 0) return [];
     const p = picks[i], used = new Set([...gone, ...picks.filter((q) => q !== p).map((q) => q.c)]);
-    return sqOpts(key, p.r, used, 6).filter((o) => o.c !== p.c).map((o) => ({ ...o, t: sqScore(picks.map((q, j) => (j === i ? { ...q, c: o.c, l: o.l, fresh: o.fresh } : q)), mode, foes).t })).sort((a, b) => b.t - a.t);
+    return sqOpts(key, p.r, used, 6).filter((o) => o.c !== p.c).map((o) => ({ ...o, t: sqScore(picks.map((q, j) => (j === i ? { ...q, c: o.c, l: o.l, fresh: o.fresh } : q)), foes).t })).sort((a, b) => b.t - a.t);
   }
   // the best role swap for a player with another of the squad that keeps the comp's word (Swap with Noor)
-  function sqRoleSwap(picks, key, gone, mode = advOpts.mode, foes = []) {
-    const i = picks.findIndex((p) => p.k === key), now = sqScore(picks, mode, foes).t, word = GRADES.findIndex(([m]) => now >= m);
+  function sqRoleSwap(picks, key, gone, foes = []) {
+    const i = picks.findIndex((p) => p.k === key), now = sqScore(picks, foes).t, word = GRADES.findIndex(([m]) => now >= m);
     if (i < 0) return null;
     let best = null;
     for (let j = 0; j < picks.length; j++) {
@@ -131,7 +131,7 @@
       const used = new Set([...gone, ...picks.filter((q) => q !== a && q !== b).map((q) => q.c)]);
       for (const x of sqOpts(a.k, b.r, used, 3)) for (const y of sqOpts(b.k, a.r, used, 3)) {
         if (x.c === y.c) continue;
-        const np = picks.map((q, z) => (z === i ? { ...a, r: b.r, c: x.c, l: x.l } : z === j ? { ...b, r: a.r, c: y.c, l: y.l } : q)), t = sqScore(np, mode, foes).t;
+        const np = picks.map((q, z) => (z === i ? { ...a, r: b.r, c: x.c, l: x.l } : z === j ? { ...b, r: a.r, c: y.c, l: y.l } : q)), t = sqScore(np, foes).t;
         if (GRADES.findIndex(([m]) => t >= m) <= word && (!best || t > best.t)) best = { with: b.k, picks: np, t, a: np[i], b: np[j] };
       }
     }
@@ -182,7 +182,7 @@
     const note = !client ? 'The desktop app reads your games from League, so your squad’s comps show there.' : !me0 ? 'League is closed: open it and your squad’s comps show here. Your squad stays.'
       : !squadM.length ? (fr.length ? 'Add up to 4 friends you play with below. Premade works out the best comp you can play together.' : 'No games with friends yet: play one with a League friend and they show up here to add.')
       : none ? 'No games with your squad yet: play one together and Premade works out your comps. Your squad stays.' : !comps.length ? 'Working out your comps…' : keys.length < squadM.length + 1 ? `Only the ones in your League lobby count: ${keys.slice(1).map(sqName).join(', ') || 'just you'}.` : '';
-    const key = JSON.stringify([note, squadM, sqTop, comps.map((c) => [c.t.toFixed(2), c.picks.map((p) => [p.k, p.r, p.c])]), fr.map((x) => [x.u, x.riot, x.ic, x.dot, x.t]), sqData().k, ddVersion, advOpts.mode]);
+    const key = JSON.stringify([note, squadM, sqTop, comps.map((c) => [c.t.toFixed(2), c.picks.map((p) => [p.k, p.r, p.c])]), fr.map((x) => [x.u, x.riot, x.ic, x.dot, x.t]), sqData().k, ddVersion]);
     if (v.dataset.key === key) return;
     v.dataset.key = key;
     $('sqNote').textContent = note;
@@ -252,7 +252,7 @@
     for (const [r, k] of Object.entries(tryD.who)) {
       const c = tryD.us[r] | 0;
       if (!c || !gone.has(c)) continue;
-      const next = sqSwaps(sqBoardPicks(), k, gone, advOpts.mode, sqBoardFoes())[0];
+      const next = sqSwaps(sqBoardPicks(), k, gone, sqBoardFoes())[0];
       tryD.why[r] = `${champName(c)} ${tryD.bans.includes(c) ? 'banned' : 'taken'}`;
       if (next) tryD.us[r] = next.c; else delete tryD.us[r];
     }
@@ -273,7 +273,7 @@
   }
   function renderSqSwaps(r) {
     const k = tryD.who[r], all = sqBoardPicks().filter((q) => q.c > 0 || q.r === r), gone = sqBoardGone(), foes = sqBoardFoes(), cur = all.filter((q) => q.c > 0);
-    const now = sqScore(cur, advOpts.mode, foes).t, sw = sqSwaps(all, k, gone, advOpts.mode, foes).slice(0, 3), rs = sqRoleSwap(cur, k, gone, advOpts.mode, foes);
+    const now = sqScore(cur, foes).t, sw = sqSwaps(all, k, gone, foes).slice(0, 3), rs = sqRoleSwap(cur, k, gone, foes);
     const key = JSON.stringify([r, k, tryD.us, tryD.why[r], sw.map((o) => [o.c, o.t.toFixed(2)]), rs && [rs.with, rs.a.c, rs.b.c], ddVersion]);
     if ($('dTopRows').dataset.sq === key && $('dTopRows').querySelector('.sqswap, .sqnone')) return;
     $('dTopRows').dataset.sq = key;
@@ -281,7 +281,6 @@
     $('dTopHead').textContent = `Swaps for ${who}`;
     $('dSub').hidden = false;
     $('dSub').textContent = 'Other picks';
-    $('dBotBox').hidden = $('dBotNote').hidden = true;
     const p = all.find((q) => q.r === r);
     $('dTopRows').replaceChildren(...(tryD.why[r] ? [elm('p', 'sqwhy', `${champName(tryD.us[r])} now: ${tryD.why[r]}.`)] : []),
       ...(sw.length ? sw.map((o) => sqSwapRow(p, o, now)) : [elm('p', 'bempty sqnone', `No other champions for ${who} in this role yet: search below.`)]));
@@ -293,7 +292,7 @@
   }
   // Best comps for your squad, in the middle above the helper: 3 rows, a click puts one on Your team
   function renderSqComps() {
-    const comps = squadM.length && me0 ? sqBest(sqPlayers(), sqBoardGone(), advOpts.mode, sqBoardFoes()) : [];
+    const comps = squadM.length && me0 ? sqBest(sqPlayers(), sqBoardGone(), sqBoardFoes()) : [];
     $('tdSqBtn').hidden = $('tdSq').hidden = !comps.length;
     const on = (c) => c.picks.every((p) => tryD.us[p.r] === p.c && tryD.who[p.r] === p.k);
     const key = JSON.stringify([comps.map((c) => [c.t.toFixed(2), c.picks.map((p) => [p.k, p.r, p.c]), on(c)]), ddVersion]);
@@ -306,7 +305,7 @@
       return b;
     }));
   }
-  $('tdSqBtn').addEventListener('click', () => { const c = sqBest(sqPlayers(), sqBoardGone(), advOpts.mode, sqBoardFoes())[0]; if (c) { sqFill(c); renderGame(); } });
+  $('tdSqBtn').addEventListener('click', () => { const c = sqBest(sqPlayers(), sqBoardGone(), sqBoardFoes())[0]; if (c) { sqFill(c); renderGame(); } });
   // ---- your squad in champ select (What's new 223, C13-C14): with squad friends on your team, the comp is worked out in
   // the roles League gave you. Each of you still choosing gets a plan: your board champion when League gave you your
   // board role (the board's comp, else the best comp), else your best there that fits the rest. A planned champion
@@ -318,7 +317,7 @@
     const team = cs.myTeam.filter(Boolean), keyOf = (p) => (p.cellId === cs.localPlayerCellId ? 'me' : squadM.some((x) => x.u === p.puuid) ? p.puuid : '');
     if (team.filter(keyOf).length < 2) return null; // just you
     const done = new Set(csActions().filter((a) => a.type === 'pick' && a.completed).map((a) => a.actorCellId)), gone = sqCsGone(), theirs = new Set((cs.theirTeam || []).map((p) => p.championId | 0));
-    const k = JSON.stringify([team.map((p) => [p.cellId, p.puuid, p.championId, p.championPickIntent, p.assignedPosition, done.has(p.cellId)]), [...gone], tryD.us, tryD.who, sqData().k, topsVer, advOpts.mode, ddVersion]);
+    const k = JSON.stringify([team.map((p) => [p.cellId, p.puuid, p.championId, p.championPickIntent, p.assignedPosition, done.has(p.cellId)]), [...gone], tryD.us, tryD.who, sqData().k, numKey(), ddVersion]);
     if (sqCsMemo.k === k) return sqCsMemo.v;
     const board = Object.keys(tryD.who).length ? sqBoardPicks().filter((p) => p.c > 0) : ((sqBest(['me', ...squadM.map((x) => x.u)])[0] || { picks: [] }).picks);
     const picks = [], open = [];
@@ -721,20 +720,14 @@
     }
     return out.join(' ');
   }
-  // Your place on the ladder (Profile): from our server's daily count of each Solo/Duo division on a server
-  // (/riot/places), the players above a rank: everyone in the divisions above and a share of yours by LP; from Master up,
-  // those with more LP. Asked once an hour at most for each server.
+  // Your place on the ladder (Profile): from the count of each Solo/Duo division on a server (places.json, once a day),
+  // the players above a rank: everyone in the divisions above and a share of yours by LP; from Master up, those with more LP.
   // ponytail: takes LP as spread evenly through a division; LP counts for each division if "about" isn't close enough
-  const places = {}; // server -> { asked, at, d: { 'GOLD II': players }, lp: [Master and up: players with 0-9 LP, 10-19...] }
   const PLACE_DIVS = TIERS.slice(0, 7).reverse().flatMap((t) => ['I', 'II', 'III', 'IV'].map((d) => `${t} ${d}`)); // Diamond I down to Iron IV
   function placeLine(plat, q) {
     if (!PLATS[plat] || !q || !TIERS.includes(q.tier)) return '';
-    const L = (places[plat] ||= {}), sum = (a) => a.reduce((t, x) => t + (x | 0), 0);
-    if (!(performance.now() - L.asked < 3600e3)) {
-      L.asked = performance.now();
-      fetch(`${serverUrl}/riot/places?p=${plat}`).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.d && Array.isArray(j.lp)) { Object.assign(L, j); if (!profView.hidden) renderProfile(); } }).catch(() => {});
-    }
-    if (!L.d) return '';
+    const L = (numFile('places.json', () => { if (!profView.hidden) renderProfile(); }) || {})[plat], sum = (a) => a.reduce((t, x) => t + (x | 0), 0); // { at, d: { 'GOLD II': players }, lp: [Master and up: players with 0-9 LP, 10-19...] }
+    if (!L || !L.d || !Array.isArray(L.lp)) return '';
     const apex = sum(L.lp), all = apex + sum(PLACE_DIVS.map((k) => L.d[k])), i = TIERS.indexOf(q.tier), lp = q.leaguePoints | 0, b = Math.floor(lp / 10), at = PLACE_DIVS.indexOf(`${q.tier} ${q.division}`);
     if (!all || (i < 7 && at < 0)) return '';
     const above = i >= 7 ? sum(L.lp.slice(b + 1)) + (L.lp[b] | 0) * (1 - ((lp % 10) + 0.5) / 10) : apex + sum(PLACE_DIVS.slice(0, at).map((k) => L.d[k])) + (L.d[PLACE_DIVS[at]] | 0) * (1 - Math.min(99, lp) / 100);
