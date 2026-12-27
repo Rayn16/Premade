@@ -62,6 +62,14 @@ contextBridge.exposeInMainWorld('lpcClient', {
   attenuate: (by) => ipcRenderer.send('attenuate', +by || 0),
   re4: (what, arg) => ipcRenderer.invoke('re4', String(what), arg == null ? '' : String(arg)),
   recordingsFolder: () => ipcRenderer.send('recordings-folder'),
+  download: (url, kind) => ipcRenderer.invoke('download', String(url), kind === 'audio' ? 'audio' : 'video'),
+  downloadStop: (url) => ipcRenderer.send('download-stop', String(url)),
+  downloadShow: (file) => ipcRenderer.send('download-show', String(file)),
+  downloadsFolder: () => ipcRenderer.send('downloads-folder'),
+  convertPick: () => ipcRenderer.invoke('convert-pick'),
+  convert: (id, target) => ipcRenderer.invoke('convert', String(id), String(target)),
+  convertStop: (id) => ipcRenderer.send('convert-stop', String(id)),
+  convertShow: (file) => ipcRenderer.send('convert-show', String(file)),
   control: (name) => ipcRenderer.invoke('control', String(name || '')),
   controlStop: () => ipcRenderer.send('control-stop'),
   controlInput: (m) => ipcRenderer.send('control-input', m),
@@ -72,5 +80,5 @@ contextBridge.exposeInMainWorld('lpcClient', {
   checkup: () => ipcRenderer.invoke('checkup'), // app 1.43: PC check-up
   youtube: () => ipcRenderer.invoke('youtube'), // app 1.47: Watch together's Find a video window
   ytTitle: (v) => ipcRenderer.invoke('yt-title', String(v)),
-  on: (name, fn) => { if (['league', 'key', 'press', 'overlay', 'overlay-moved', 'update', 'join', 'filtered-audio-data', 'notification-action', 'control-end', 'control-state', 'diag', 'aion-live', 'aion-fight', 'aion-meter', 'yt-pick', 'may-click'].includes(name)) ipcRenderer.on(name, (e, v) => fn(v)); },
+  on: (name, fn) => { if (['league', 'key', 'press', 'overlay', 'overlay-moved', 'update', 'join', 'filtered-audio-data', 'notification-action', 'control-end', 'control-state', 'diag', 'aion-live', 'aion-fight', 'aion-meter', 'download', 'convert', 'yt-pick', 'may-click'].includes(name)) ipcRenderer.on(name, (e, v) => fn(v)); },
 });

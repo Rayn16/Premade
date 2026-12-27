@@ -6,7 +6,7 @@
 // and installing its own updates. It keeps tracking and audio at full speed while League has focus, opens where you
 // left it, and opens other sites in your browser.
 // preload.js hands all this to the page as window.lpcClient.
-const { app, BrowserWindow, session, desktopCapturer, dialog, shell, ipcMain, screen, globalShortcut, nativeImage, Notification, clipboard, crashReporter, powerMonitor, net: enet } = require('electron');
+const { app, BrowserWindow, session, desktopCapturer, dialog, shell, ipcMain, screen, globalShortcut, nativeImage, Notification, clipboard, powerMonitor, net: enet } = require('electron');
 const crypto = require('crypto'), fs = require('fs'), https = require('https'), net = require('net'), os = require('os'), path = require('path'), zlib = require('zlib');
 const { execFile, execFileSync, spawn } = require('child_process');
 
@@ -14,7 +14,6 @@ const { execFile, execFileSync, spawn } = require('child_process');
 // in the folder of that name; its Videos and Documents folders move to the new name the first time they're used.
 const OLD_NAME = 'League Proximity Chat';
 app.setPath('userData', path.join(app.getPath('appData'), OLD_NAME));
-crashReporter.start({ uploadToServer: false }); // app 1.60: a crash leaves a file in its Crashpad folder, for lastEnd; nothing is sent
 function appDir(where) {
   const dir = path.join(app.getPath(where), 'Premade'), old = path.join(app.getPath(where), OLD_NAME);
   if (!fs.existsSync(dir) && fs.existsSync(old)) try { fs.renameSync(old, dir); } catch { return old; } // in use: keep using it
@@ -94,23 +93,6 @@ function logFlush(sync) { // sync: Premade is quitting
     if (sync) fs.appendFileSync(file, text);
     else logQ = logQ.then(() => fs.promises.appendFile(file, text)).catch(() => {});
   } catch {}
-}
-// App 1.60: how the last run ended, when its log doesn't end in "quit". With a crash file from then on, it crashed;
-// without one something ended it from outside, or the PC went off (it says when the PC has started since).
-function lastEnd() {
-  if (!fs.existsSync(logDir())) return ''; // the first start
-  try {
-    const name = fs.readdirSync(logDir()).filter((f) => /^\d{4}-\d\d-\d\d\.log$/.test(f)).sort().pop();
-    if (!name) return '';
-    const fd = fs.openSync(path.join(logDir(), name)), size = fs.fstatSync(fd).size, buf = Buffer.alloc(Math.min(size, 16384)); // its last lines
-    fs.readSync(fd, buf, 0, buf.length, size - buf.length);
-    fs.closeSync(fd);
-    const last = buf.toString().trim().split('\n').pop(), at = Date.parse(last.split(' ')[0]);
-    if (!at || /^\S+ quit/.test(last)) return '';
-    const dir = app.getPath('crashDumps');
-    const crashed = fs.existsSync(dir) && fs.readdirSync(dir, { recursive: true }).some((f) => f.endsWith('.dmp') && fs.statSync(path.join(dir, f)).mtimeMs >= at);
-    return `last run ended without closing after ${new Date(at).toISOString()}, crash file: ${crashed ? 'yes' : 'no'}${Date.now() - os.uptime() * 1000 > at ? ', the PC has started again since' : ''}`;
-  } catch (err) { return `couldn’t read how the last run ended: ${err.message}`; }
 }
 // the page's lines (index.html clog), and its last 24 hours for Copy connection log
 ipcMain.on('log', (e, line) => { if (fromSite(e) && typeof line === 'string') logLine(line); });
@@ -1524,15 +1506,19 @@ async function seekable(file) {
   return true;
 }
 
-// ---- FFmpeg, for clips and game videos: fetched the first time it's needed, into the folder it shared with the link
-// downloader (apps 1.31 to 1.59)
+// ---- downloads (app 1.31): the video or the sound from a link on almost any site (YouTube, TikTok, Instagram, X, Reddit,
+// Facebook, Twitch and about 1,700 more), saved in Downloads\Premade. yt-dlp does the work: it's fetched the first time
+// with ffmpeg (which joins a video's picture and sound), and updates itself once a run, since the sites change often.
+// YouTube's player puzzles run in this app's own Node (ELECTRON_RUN_AS_NODE), so nothing else needs installing.
+// ponytail: videos only; picture posts (carousels, TikTok photos) need gallery-dl next to it
 const { pipeline } = require('stream/promises'), { Readable } = require('stream');
-const toolDir = () => path.join(app.getPath('userData'), 'Downloader');
+const toolDir = () => path.join(app.getPath('userData'), 'Downloader'), dlDir = () => appDir('downloads');
+const YTDLP = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe';
 const FFMPEG = 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip';
 const run = (exe, args, opts) => new Promise((res, rej) => execFile(exe, args, { windowsHide: true, ...opts }, (err, out) => (err ? rej(err) : res(out))));
-// App 1.41: it's checked against the SHA-256 its project publishes beside it (sums: [that list's address, the
+// App 1.41: each is checked against the SHA-256 its project publishes beside it (sums: [that list's address, the
 // file's name in it]) and refused when it differs, so a changed download never runs
-const SUMS = { [FFMPEG]: [FFMPEG.replace(/[^/]+$/, 'checksums.sha256'), path.posix.basename(FFMPEG)] };
+const SUMS = { [YTDLP]: [YTDLP.replace(/[^/]+$/, 'SHA2-256SUMS'), 'yt-dlp.exe'], [FFMPEG]: [FFMPEG.replace(/[^/]+$/, 'checksums.sha256'), path.posix.basename(FFMPEG)] };
 async function fetchTo(url, file, sums = SUMS[url], again = true) { // again: a list and a file from two builds (FFmpeg-Builds replaces 'latest' in place) get one more try
   const [sumsUrl, name] = sums;
   const s = await fetch(sumsUrl);
@@ -1550,20 +1536,100 @@ async function fetchTo(url, file, sums = SUMS[url], again = true) { // again: a 
   }
   await fs.promises.rename(file + '.part', file);
 }
-let tools = null; // { ffmpeg }, once it's there
+let tools = null; // { ytdlp, ffmpeg }, once they're there
 function getTools() {
   return (tools ||= (async () => {
-    const dir = toolDir(), ffmpeg = path.join(dir, 'ffmpeg.exe');
+    const dir = toolDir(), ytdlp = path.join(dir, 'yt-dlp.exe'), ffmpeg = path.join(dir, 'ffmpeg.exe');
     await fs.promises.mkdir(dir, { recursive: true });
+    if (!fs.existsSync(ytdlp)) await fetchTo(YTDLP, ytdlp);
+    else run(ytdlp, ['-U']).catch(() => {}); // the new one is used from the next download
     if (!fs.existsSync(ffmpeg)) {
       const zip = path.join(dir, 'ffmpeg.zip');
       await fetchTo(FFMPEG, zip);
-      await run('tar', ['-xf', zip, '-C', dir, '--strip-components', '2', '*/bin/ffmpeg.exe']); // Windows' own tar opens zips
+      await run('tar', ['-xf', zip, '-C', dir, '--strip-components', '2', '*/bin/ffmpeg.exe', '*/bin/ffprobe.exe']); // Windows' own tar opens zips
       await fs.promises.unlink(zip).catch(() => {});
     }
-    return { ffmpeg };
+    return { ytdlp, ffmpeg };
   })().catch((err) => { tools = null; throw err; }));
 }
+const dls = new Map(); // running: link -> yt-dlp
+// kind 'video' (up to 1080p, H.264 when there is one, so it plays everywhere) or 'audio' (an MP3). Progress goes to the
+// page as 'download' { url, pct }; the answer is { file } or { error }.
+ipcMain.handle('download', async (e, url, kind) => {
+  if (!fromSite(e) || typeof url !== 'string' || url.length > 2000 || !/^https?:\/\/\S+$/i.test(url)) return { error: 'That isn’t a link.' };
+  if (dls.has(url)) return { error: 'That one is already downloading.' };
+  const send = (v) => { if (!e.sender.isDestroyed()) e.sender.send('download', { url, ...v }); };
+  let t;
+  try { send({ pct: -1 }); t = await getTools(); } catch (err) { diag(`downloader: ${err.message}`); return { error: 'Couldn’t get the downloader. Check your internet and try again.' }; }
+  const args = [url, '--no-playlist', '--progress', '--newline', '--no-mtime', '--encoding', 'utf-8', '--ffmpeg-location', t.ffmpeg, '--js-runtimes', 'node:' + process.execPath,
+    '-P', dlDir(), '-o', '%(title).80B [%(id)s].%(ext)s', '--print', 'after_move:filepath', '--progress-template', 'download:%(progress._percent_str)s',
+    ...(kind === 'audio' ? ['-x', '--audio-format', 'mp3'] : ['-f', 'bv*+ba/b', '-S', 'res:1080,vcodec:h264,acodec:aac', '--merge-output-format', 'mp4'])];
+  return new Promise((res) => {
+    const p = execFile(t.ytdlp, args, { windowsHide: true, maxBuffer: 64e6, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } }, (err, out, errOut) => {
+      dls.delete(url);
+      const file = String(out).trim().split(/\r?\n/).pop() || '';
+      if (!err && file && fs.existsSync(file)) return res({ file });
+      const why = (String(errOut).match(/ERROR: (.*)/g) || []).pop();
+      res({ error: p.killed ? 'Stopped.' : why ? why.replace(/^ERROR: (\[[^\]]*\] )?/, '') : 'Couldn’t download that.' });
+    });
+    dls.set(url, p);
+    p.stdout.on('data', (d) => { const m = String(d).match(/([\d.]+)%/g); if (m) send({ pct: parseFloat(m.pop()) }); });
+  });
+});
+ipcMain.on('download-stop', (e, url) => { if (fromSite(e) && dls.has(url)) dls.get(url).kill(); });
+ipcMain.on('download-show', (e, file) => {
+  if (fromSite(e) && typeof file === 'string' && path.resolve(file).startsWith(dlDir() + path.sep)) shell.showItemInFolder(file);
+});
+ipcMain.on('downloads-folder', async (e) => {
+  if (!fromSite(e)) return;
+  await fs.promises.mkdir(dlDir(), { recursive: true }).catch(() => {});
+  shell.openPath(dlDir());
+});
+
+// ---- convert a file (app 1.35): a video, a song or a picture to another format with the downloader's ffmpeg, saved next
+// to it. The page only sees an id for each file picked here, never a path it could choose itself.
+const conv = require('./convert');
+const picked = new Map(), made = new Set(), convs = new Map(); // id -> { file, kind, duration }; files we wrote; id -> ffmpeg
+ipcMain.handle('convert-pick', async (e) => {
+  if (!fromSite(e)) return [];
+  const r = await dialog.showOpenDialog(win, { title: 'Pick files to convert', properties: ['openFile', 'multiSelections'] });
+  if (r.canceled || !r.filePaths.length) return [];
+  let t;
+  try { t = await getTools(); } catch (err) { diag(`converter: ${err.message}`); return { error: 'Couldn’t get the converter. Check your internet and try again.' }; }
+  const ffprobe = path.join(path.dirname(t.ffmpeg), 'ffprobe.exe');
+  return Promise.all(r.filePaths.map(async (file) => {
+    const id = crypto.randomUUID(), name = path.basename(file);
+    try {
+      const out = await run(ffprobe, ['-v', 'error', '-show_entries', 'format=format_name,duration:stream=codec_type:stream_disposition=attached_pic', '-of', 'json', file]);
+      const info = conv.kindOf(JSON.parse(out));
+      if (!info.kind) throw new Error();
+      picked.set(id, { file, ...info });
+      return { id, name, kind: info.kind, targets: conv.targetsFor(info.kind) };
+    } catch { return { id, name, error: 'Premade can’t convert this kind of file yet.' }; }
+  }));
+});
+// progress goes to the page as 'convert' { id, pct }; the answer is { file } or { error }
+ipcMain.handle('convert', async (e, id, target) => {
+  const p = picked.get(id);
+  if (!fromSite(e) || !p || !conv.FOR[p.kind].includes(target)) return { error: 'Pick the file again.' };
+  if (convs.has(id)) return { error: 'That one is already converting.' };
+  const args = conv.convertArgs(target, p.duration);
+  if (!args) return { error: 'Too long to fit in 10 MB. Cut it shorter first.' };
+  const { ffmpeg } = await getTools(), out = conv.outPath(p.file, target, fs.existsSync); // got when it was picked
+  const send = (v) => { if (!e.sender.isDestroyed()) e.sender.send('convert', { id, ...v }); };
+  return new Promise((res) => {
+    const f = execFile(ffmpeg, ['-hide_banner', '-v', 'error', '-i', p.file, ...args, '-progress', 'pipe:1', '-nostats', '-n', out], { windowsHide: true, maxBuffer: 64e6 }, (err, so, errOut) => {
+      convs.delete(id);
+      if (!err && fs.existsSync(out)) { made.add(out); return res({ file: out }); }
+      fs.promises.unlink(out).catch(() => {}); // a half-made file
+      res({ error: f.killed ? 'Stopped.' : String(errOut).trim().split(/\r?\n/).pop() || 'Couldn’t convert that.' });
+    });
+    convs.set(id, f);
+    f.stdout.on('data', (d) => { const m = String(d).match(/out_time_us=(\d+)/g); if (m && p.duration) send({ pct: Math.min(99, parseInt(m.pop().slice(12)) / 1e4 / p.duration) }); });
+  });
+});
+ipcMain.on('convert-stop', (e, id) => { if (fromSite(e) && convs.has(id)) convs.get(id).kill(); });
+ipcMain.on('convert-show', (e, file) => { if (fromSite(e) && made.has(file)) shell.showItemInFolder(file); });
 
 // ---- the performance meter: how much of the computer this app uses now, all its parts together. CPU is a share of
 // the whole computer, as Task Manager shows it; memory in MB.
@@ -1601,7 +1667,7 @@ async function overlayCheck() { // a window like the overlay (on top, see-throug
   } finally { w.destroy(); }
 }
 async function toolCheck(name, exe, arg) {
-  if (!fs.existsSync(exe)) return { ok: null, name, say: 'not downloaded yet (the first cut fetches it)' };
+  if (!fs.existsSync(exe)) return { ok: null, name, say: 'not downloaded yet (the first download or convert fetches it)' };
   const v = await run(exe, [arg], { timeout: 8000 }).then((o) => String(o).split('\n')[0].trim().slice(0, 80), () => '');
   return { ok: !!v, name, say: v || 'there, but didn’t start' };
 }
@@ -1622,14 +1688,14 @@ async function diskCheck() {
 ipcMain.handle('checkup', async (e) => {
   if (!fromSite(e)) return [];
   const win32 = process.platform === 'win32', lines = [{ ok: true, name: 'App', say: `Premade ${app.getVersion()}, Electron ${process.versions.electron}, ${os.version ? os.version() : os.type()} ${os.release()}, ${os.cpus().length} threads, ${gb(os.totalmem())} RAM (${gb(os.freemem())} free)` }];
-  const dir = toolDir(), [duck, filter, over, ffmpeg, disks] = await Promise.all([win32 ? ducking() : -1, win32 ? audioFilterCheck() : { ok: null, name: 'Screen share sound filter', say: 'Windows only' },
-    overlayCheck(), toolCheck('FFmpeg (cuts)', path.join(dir, 'ffmpeg.exe'), '-version'), diskCheck()]);
+  const dir = toolDir(), [duck, filter, over, ytdlp, ffmpeg, disks] = await Promise.all([win32 ? ducking() : -1, win32 ? audioFilterCheck() : { ok: null, name: 'Screen share sound filter', say: 'Windows only' },
+    overlayCheck(), toolCheck('yt-dlp (downloads)', path.join(dir, 'yt-dlp.exe'), '--version'), toolCheck('FFmpeg (converts, cuts)', path.join(dir, 'ffmpeg.exe'), '-version'), diskCheck()]);
   const duckSay = ['mutes other sounds', 'turns other sounds down 80%', 'turns other sounds down 50%', 'Do nothing'][duck];
   lines.push(!duckSay ? { ok: null, name: 'Windows Communications', say: win32 ? `setting ${duck}, not one Windows offers` : 'Windows only' }
     : { ok: duck === 3, name: 'Windows Communications', say: duckSay + (duck === 3 ? '' : ' while Premade has the mic open (Sound control panel, Communications tab: Do nothing)') });
   lines.push(filter, over);
   lines.push({ ok: win32 && fs.existsSync(NPCAP()) ? true : null, name: 'Npcap (Aion 2 live fight)', say: win32 && fs.existsSync(NPCAP()) ? 'installed' : 'not installed (only Live fight needs it)' });
-  lines.push(ffmpeg, ...disks);
+  lines.push(ytdlp, ffmpeg, ...disks);
   const m = app.getAppMetrics(), u = usage(m);
   lines.push({ ok: true, name: 'App use now', say: `CPU ${u.cpu}%, memory ${u.mb} MB: ${m.map((p) => `${p.name || p.type} ${Math.round(p.memory.workingSetSize / 1024)}`).join(', ')}` });
   return lines;
@@ -2042,8 +2108,6 @@ app.whenReady().then(async () => {
   // from a chat link (YouTube) may still go full screen
   ses.setPermissionRequestHandler((wc, perm, ok, d) => ok(perm === 'fullscreen' || (String(d && d.requestingUrl || wc.getURL()).startsWith(SITE) && ['media', 'display-capture', 'clipboard-sanitized-write', 'keyboardLock', 'fileSystem'].includes(perm)))); // keyboardLock: Remote help's Full screen sends the Windows key, Alt+Tab and Alt+F4 to the friend's PC // keyboardLock: Remote help's Full screen sends the Windows key, Alt+Tab and Alt+F4 to the friend's PC
 
-  const ended = lastEnd(); // before this run writes its first line
-  if (ended) logLine(ended);
   logLine(`Premade ${app.getVersion()} started${waiting ? ' with Windows' : ''}`);
   setTimeout(videosLeft, 15000); // not while the page loads
   ringsLeft = fs.promises.rm(ringDir(), { recursive: true, force: true }).catch(() => {}); // a clip ring left by a crash
@@ -2085,7 +2149,6 @@ app.whenReady().then(async () => {
     const cpu = os.cpus();
     diag(`${os.version()} ${os.release()}, ${cpu.length} threads of ${cpu[0] ? cpu[0].model.trim() : 'a CPU'}, ${powerMonitor.isOnBatteryPower() ? 'on battery' : 'plugged in'}, full speed for ${fullSpeed()} processes`);
   });
-  win.on('session-end', () => { logLine('quit: Windows is shutting down or signing out'); logFlush(true); }); // no will-quit then
   win.on('closed', () => app.quit());
   app.on('second-instance', (e, argv) => { if (win.isMinimized()) win.restore(); win.show(); win.focus(); join(linkRoom(argv)); });
   pollLeague();

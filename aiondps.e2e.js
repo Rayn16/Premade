@@ -26,6 +26,7 @@ function fakeApp() {
   localStorage.setItem('lpc-setup', '1');
   localStorage.setItem('lpc-name', 'Rayan');
   localStorage.setItem('lpc-news', '9999');
+  localStorage.setItem('lpc-opts', JSON.stringify({ aionLive: true })); // Live fight on
 }
 // Live fight's snapshot at a second of a fight: you deal 1,000 a second (2,000 from 10 s), the boss loses 3% a second
 const snap = (target, secs, killed) => ({ active: true, target, secs, pct: target === 'Nuakum' ? (killed ? 0 : 100 - 3 * secs) : null, hp: null,
@@ -79,13 +80,14 @@ const snap = (target, secs, killed) => ({ active: true, target, secs, pct: targe
     await page.evaluate((f) => emit('aion-fight', { ...f, target: 'Gelcos', killed: true, at: Date.now() }), snap('Nuakum', 31, true));
     const gel = await page.evaluate(() => JSON.parse(localStorage.getItem('lpc-aion-pace')).Gelcos);
     assert.deepStrictEqual([gel.secs, gel.hp[0], gel.hp.length], [31, 100, 32], 'named a few seconds in, its pace still starts at the pull');
-    // the pop-up: 10 s in at 65% is 5% ahead of the best kill's 70%
+    // the pop-up: 10 s in at 65% is 5% ahead of the best kill's 70%. Through the page, which writes the newest snapshot up
+    // to 250 ms late: written here instead, the last kill's could land on top of it
     const meter = await ctx.newPage();
     meter.on('pageerror', (e) => errors.push(e.message));
     await meter.goto(`http://127.0.0.1:${PORT}/meter.html`);
-    await page.evaluate((f) => localStorage.setItem('lpc-aion-live', JSON.stringify({ at: Date.now(), state: 'on', fight: { ...f, pct: 65 } })), snap('Nuakum', 10));
+    await page.evaluate((f) => emit('aion-live', { ...f, pct: 65 }), snap('Nuakum', 10));
     await meter.waitForFunction(() => document.querySelector('#pace') && document.querySelector('#pace').textContent === '+5% vs best', null, { timeout: 5000 });
-    await page.evaluate((f) => localStorage.setItem('lpc-aion-live', JSON.stringify({ at: Date.now(), state: 'on', fight: { ...f, pct: 5 } })), snap('Nuakum', 31));
+    await page.evaluate((f) => emit('aion-live', { ...f, pct: 5 }), snap('Nuakum', 31));
     await meter.waitForFunction(() => document.querySelector('#pace').textContent === 'past your best 0:30', null, { timeout: 5000 });
     // its flask button names and starts a test, which index.html then uses; Stop ends it
     await meter.click('#testBtn');

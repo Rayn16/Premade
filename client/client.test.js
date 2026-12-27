@@ -96,7 +96,7 @@ for (const n of ['Game x.webm.part', 'Game x.webm.0.part.webm', 'Fresh.webm.part
   if (!n.startsWith('Fresh')) fs.utimesSync(path.join(tmp, 'Videos', 'League Proximity Chat', n), oldDay, oldDay);
 }
 fs.mkdirSync(path.join(tmp, 'profile', 'logs'), { recursive: true });
-fs.writeFileSync(path.join(tmp, 'profile', 'logs', '2000-01-01.log'), '2000-01-01T10:00:00.000Z app: window restored\n'); // a run that didn't end in "quit"
+fs.writeFileSync(path.join(tmp, 'profile', 'logs', '2000-01-01.log'), 'old\n');
 fs.writeFileSync(path.join(tmp, 'Unfinished.webm'), Buffer.of(1, 2, 3));
 fs.writeFileSync(finishList, JSON.stringify([path.join(tmp, 'Unfinished.webm'), path.join(tmp, 'Gone.webm')]));
 const opened = [], binned = [], shown = [];
@@ -710,7 +710,7 @@ app.once('browser-window-created', (e, win) => win.webContents.once('did-finish-
     fs.writeFileSync(oldPart, Buffer.alloc(3e6));
     fs.utimesSync(oldPart, new Date(Date.now() - 2 * 864e5), new Date(Date.now() - 2 * 864e5));
     const wins = BrowserWindow.getAllWindows().length, up = await js('lpcClient.checkup()'), line = (n) => up.find((l) => l.name === n) || {};
-    assert(/^Premade \d+\.\d+\.\d+, Electron /.test(line('App').say) && line('Overlay window').ok === true && line('Screen share sound filter').ok === null && line('FFmpeg (cuts)').ok === null && line('Windows Communications').ok === null, JSON.stringify(up));
+    assert(/^Premade \d+\.\d+\.\d+, Electron /.test(line('App').say) && line('Overlay window').ok === true && line('Screen share sound filter').ok === null && line('yt-dlp (downloads)').ok === null && line('Windows Communications').ok === null, JSON.stringify(up));
     assert(/GB free/.test(line('Clips drive').say) && !/half-made/.test(line('Clips drive').say) && line('Games drive').ok === false && /GB free.*, 1 half-made video file over a day old \(3 MB/.test(line('Games drive').say) && /^CPU [\d.]+%, memory \d+ MB: /.test(line('App use now').say), JSON.stringify(up));
     fs.unlinkSync(oldPart);
     assert.strictEqual(BrowserWindow.getAllWindows().length, wins, 'the check-up’s overlay window closed');
@@ -723,7 +723,6 @@ app.once('browser-window-created', (e, win) => win.webContents.once('did-finish-
     const logs = fs.readdirSync(path.join(tmp, 'profile', 'logs'));
     assert(/^\S+Z Premade \d+\.\d+\.\d+ started/m.test(day) && /Z app: finished Unfinished\.webm: left as it was$/m.test(day) && /Z app: binned 2 half-made video files$/m.test(day) && /Z (no room|room )/m.test(day), day.slice(0, 2000));
     assert(day.match(/test boom/g).length === 1 && day.match(/couldn’t save lpc-opts/g).length === 1, `the same error once a minute, a failed save once: ${day.split("\n").filter((l) => /test boom|couldn’t save/.test(l)).join("\n")}`);
-    assert(day.split('\n').some((l) => l.endsWith(' last run ended without closing after 2000-01-01T10:00:00.000Z, crash file: no, the PC has started again since')), `how the last run ended (1.60): ${day.slice(0, 500)}`);
     assert.deepStrictEqual(logs, [new Date().toISOString().slice(0, 10) + '.log'], `only the last 3 days: ${logs}`);
     await clipboard.writeText('');
     await js('document.getElementById("connLogBtn").click()');

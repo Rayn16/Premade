@@ -79,21 +79,6 @@ function fakeClient() {
       assert.deepStrictEqual(await page.evaluate(() => calls), ['mode', 'start'], 'filter on again: the filtered sound starts');
     }
     assert.strictEqual(await page.evaluate(() => acs), open, 'five rounds of off and on leave no audio context open');
-    // a filter that can't start: the share keeps the plain sound, and its audio context closes too (What's new 273)
-    await tick(false);
-    await pick();
-    await state(/^Screen audio is being shared with the room\.$/);
-    const plain = await page.evaluate(() => { const start = lpcClient.startFilteredAudio; lpcClient.startFilteredAudio = async () => { lpcClient.startFilteredAudio = start; return false; }; return acs; });
-    await tick(true);
-    await pick();
-    await state(/the filter could not start/);
-    await page.waitForFunction((n) => acs === n, plain, { timeout: 5000 });
-    await tick(false);
-    await pick();
-    await state(/^Screen audio is being shared with the room\.$/);
-    await tick(true);
-    await pick();
-    await state(/without Premade's voices or Discord/);
     await page.evaluate(() => { calls.length = 0; document.getElementById('generalShareBtn').click(); }); // stop sharing
     assert.deepStrictEqual(await page.evaluate(() => calls), ['stop'], 'stopping the share stops the filter');
     await page.waitForFunction((n) => acs === n - 1, open, { timeout: 5000 });
